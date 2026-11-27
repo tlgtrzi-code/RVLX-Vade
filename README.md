@@ -38,7 +38,7 @@ bilgisayarınızda kalır.
   <tr>
     <td width="50%" valign="top">
       <h3>📋 10 saniyede ekleyin</h3>
-      Kurum adı, ödeme türü, gün ve tutar yeter. Hazır listede yaygın abonelik ve fatura
+      Kurum adı, ödeme türü, ilk ödeme tarihi ve tutar yeter. Hazır listede yaygın abonelik ve fatura
       adları vardır. Ayrıntı isterseniz taahhüt, kampanyalı fiyat, ödeme yöntemi, otomatik
       talimat, abone no ve not ekleyebilirsiniz.
     </td>
@@ -105,6 +105,10 @@ bilgisayarınızda kalır.
     <td><img src="docs/gorseller/kampanya.png" alt="Kampanyalı fiyat" /><p align="center"><i>Ayrıntılarda kampanyalı başlangıç fiyatı</i></p></td>
     <td><img src="docs/gorseller/genel-bakis-acik.png" alt="Açık tema" /><p align="center"><i>Açık tema</i></p></td>
   </tr>
+  <tr>
+    <td><img src="docs/gorseller/yeni-odeme.png" alt="Yeni ödeme" /><p align="center"><i>Yeni ödeme: ilk ödeme tarihi ve tutar yeter</i></p></td>
+    <td><img src="docs/gorseller/ayarlar.png" alt="Ayarlar" /><p align="center"><i>Ayarlar: güncel kur, hatırlatma, yedek</i></p></td>
+  </tr>
 </table>
 
 ## 🚀 Kurulum
@@ -163,7 +167,7 @@ reminds you before they are due and asks **"Were these paid?"** about past due d
 
 - **Free and unlimited** with a free [ARVELX account](https://www.arvelx.com/kayit); your payment
   data stays on your PC only.
-- Quick add (name, type, day, amount); optional details: contract, **introductory price**
+- Quick add (name, type, first payment date, amount; monthly ones have no end date); optional details: contract, **introductory price**
   ("first 3 months 175, then 850"), payment method, auto-pay, customer no., note.
 - Past due payments: *Paid*, *Postponed* (with a new date) or *Skipped*.
 - Contract and free-trial countdowns with "ending soon" warnings.
