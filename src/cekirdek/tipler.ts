@@ -115,12 +115,25 @@ export interface Meta {
 
 export const SEMA_SURUMU = 1;
 
+export const VARSAYILAN_PROFIL_ID = "varsayilan";
+export const VARSAYILAN_PROFIL_ADI = "arvelx";
+
+export interface Profil {
+  id: string;
+  ad: string;
+  kayitlar: Kayit[];
+  hareketler: Hareket[];
+  ornekVeri?: boolean;
+}
+
 export interface Veri {
   surum: typeof SEMA_SURUMU;
   kayitlar: Kayit[];
   hareketler: Hareket[];
   ayarlar: Ayarlar;
   meta: Meta;
+  profiller: Profil[];
+  aktifProfilId: string;
 }
 
 export const VARSAYILAN_AYARLAR: Ayarlar = {
@@ -143,5 +156,15 @@ export function bosVeri(): Veri {
     hareketler: [],
     ayarlar: { ...VARSAYILAN_AYARLAR, kurlar: { ...VARSAYILAN_AYARLAR.kurlar } },
     meta: { ilkKurulumBitti: false, ornekVeri: false },
+    profiller: [
+      {
+        id: VARSAYILAN_PROFIL_ID,
+        ad: VARSAYILAN_PROFIL_ADI,
+        kayitlar: [],
+        hareketler: [],
+        ornekVeri: false,
+      },
+    ],
+    aktifProfilId: VARSAYILAN_PROFIL_ID,
   };
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { csvOlustur, icsOlustur, xlsxOlustur } from "./disaAktar";
 import { bildirimGerekli, hatirlatmaIcerigi } from "./hatirlatma";
-import { cevapYaz } from "./islemler";
+import { aktifProfil, cevapYaz, kayitEkle, profilAdlandir, profilEkle, profilSec, profilSil } from "./islemler";
 import { ornekVeriEkle, ornekVeriTemizle } from "./ornekVeri";
 import { ayOzeti, ayOzetiAnahtarla, kategoriDagilimi, nakitAkisi, sonrakiAyOzeti, yaklasanOzeti, yillikKayitOzeti, yillikProjeksiyon } from "./ozet";
 import { cevir } from "./para";
@@ -226,5 +226,55 @@ describe("örnek veri", () => {
     v = ornekVeriTemizle(v);
     expect(v.kayitlar.map((k) => k.id)).toEqual(["benim"]);
     expect(v.hareketler.every((h) => h.kayitId === "benim")).toBe(true);
+  });
+});
+
+describe("profiller", () => {
+  it("defaults the initial profile name to arvelx, isolates each profile's data, and round-trips", () => {
+    // Legacy data without `profiller` migrates into default "arvelx" profile
+    const eskiOkunan = veriOku({
+      kayitlar: [{ id: "k1", ad: "Kira", periyot: "aylik", gun: 5, tutar: 1000, paraBirimi: "TRY", baslangic: "2026-01-01" }],
+      hareketler: [{ kayitId: "k1", vade: "2026-01-05", durum: "odendi" }],
+    });
+    let v = eskiOkunan.veri;
+    expect(aktifProfil(v).ad).toBe("arvelx");
+    expect(v.kayitlar.map((k) => k.id)).toEqual(["k1"]);
+    const ilkId = v.aktifProfilId;
+
+    // Rename "arvelx"
+    v = profilAdlandir(v, ilkId, "Tolga Kişisel");
+    expect(aktifProfil(v).ad).toBe("Tolga Kişisel");
+
+    // Add a second profile: starts completely empty and does not mix with the first profile
+    v = profilEkle(v, "Ofis");
+    const ikinciId = v.aktifProfilId;
+    expect(ikinciId).not.toBe(ilkId);
+    expect(aktifProfil(v).ad).toBe("Ofis");
+    expect(v.kayitlar).toHaveLength(0);
+    expect(v.hareketler).toHaveLength(0);
+
+    // Add a record in the second profile
+    v = kayitEkle(v, kayit({ id: "ofis-net", ad: "Ofis Fiber", periyot: "aylik", gun: 12, tutar: 750 }));
+    expect(v.kayitlar.map((k) => k.id)).toEqual(["ofis-net"]);
+
+    // Switch back to the first profile: only k1 is present
+    v = profilSec(v, ilkId);
+    expect(v.kayitlar.map((k) => k.id)).toEqual(["k1"]);
+    expect(v.hareketler).toHaveLength(1);
+
+    // Round-trip through JSON backup
+    const geri = veriOku(JSON.parse(veriYaz(v))).veri;
+    expect(geri.profiller).toHaveLength(2);
+    expect(geri.kayitlar.map((k) => k.id)).toEqual(["k1"]);
+
+    // Switch to second profile after round-trip
+    const ofisGeri = profilSec(geri, ikinciId);
+    expect(ofisGeri.kayitlar.map((k) => k.id)).toEqual(["ofis-net"]);
+
+    // Delete second profile
+    const silinmis = profilSil(ofisGeri, ikinciId);
+    expect(silinmis.profiller).toHaveLength(1);
+    expect(silinmis.aktifProfilId).toBe(ilkId);
+    expect(silinmis.kayitlar.map((k) => k.id)).toEqual(["k1"]);
   });
 });

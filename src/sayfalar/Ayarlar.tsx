@@ -8,6 +8,7 @@ import { PARA_BIRIMLERI, type Ayarlar as AyarTipi, type Dil, type ParaBirimi, ty
 import { ARVELX_SITE, HESAP_ADRESLERI } from "../arvelx";
 import { gecmisCsv, gecmisXlsx, odemelerCsv, odemelerXlsx, takvimIcs } from "../arayuz/disaAktarim";
 import { Anahtar, OnayKutusu, Segment } from "../arayuz/ortak";
+import { AyarlarProfilBolumu } from "../arayuz/ProfilSecici";
 import { tutarOku } from "../pencereler/KayitFormu";
 import { tarihBicimle } from "../dil";
 import { useDepo } from "../durum/Depo";
@@ -160,6 +161,8 @@ export function Ayarlar() {
           </div>
         </section>
       )}
+
+      <AyarlarProfilBolumu />
 
       <section className="panel ayar-bolum">
         <h2>{t("ayar.genel")}</h2>

@@ -4,6 +4,7 @@
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { aktifProfiliSenkronla } from "../cekirdek/islemler";
 import { veriYaz } from "../cekirdek/sema";
 import { bugun as bugunuOku, type Gun } from "../cekirdek/tarih";
 import type { Veri } from "../cekirdek/tipler";
@@ -76,7 +77,7 @@ export function DepoSaglayici({ baslangic, yazmaKilitli, children }: { baslangic
 
   const degistir = useCallback((f: (v: Veri) => Veri) => {
     kilit.current = false;
-    setVeri((v) => f(v));
+    setVeri((v) => aktifProfiliSenkronla(f(v)));
   }, []);
 
   const degistirGeriAlinir = useCallback(
@@ -85,7 +86,7 @@ export function DepoSaglayici({ baslangic, yazmaKilitli, children }: { baslangic
       kilit.current = false;
       setVeri((v) => {
         onceki = v;
-        return f(v);
+        return aktifProfiliSenkronla(f(v));
       });
       bildir(mesaj, "bilgi", () => {
         if (onceki) setVeri(onceki);

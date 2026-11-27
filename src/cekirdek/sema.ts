@@ -4,17 +4,21 @@
  */
 
 import { gecerliGun } from "./tarih";
+import { aktifProfiliSenkronla } from "./islemler";
 import {
   KATEGORILER,
   PARA_BIRIMLERI,
   SEMA_SURUMU,
   VARSAYILAN_AYARLAR,
+  VARSAYILAN_PROFIL_ADI,
+  VARSAYILAN_PROFIL_ID,
   bosVeri,
   type Ayarlar,
   type Hareket,
   type Kayit,
   type Meta,
   type ParaBirimi,
+  type Profil,
   type Veri,
 } from "./tipler";
 
@@ -170,17 +174,14 @@ export interface OkumaSonucu {
   atlanan: number;
 }
 
-/** Turns stored or imported JSON into data. Throws `VeriHatasi` when it is not ours at all. */
-export function veriOku(ham: unknown): OkumaSonucu {
-  if (!nesne(ham) || !Array.isArray(ham.kayitlar)) throw new VeriHatasi("Bu dosya bir RVLX Vade yedeği değil.");
-  const surum = sayi(ham.surum);
-  if (surum !== undefined && surum > SEMA_SURUMU) {
-    throw new VeriHatasi("Bu yedek daha yeni bir RVLX Vade sürümüyle alınmış. Önce uygulamayı güncelleyin.");
-  }
+function listeOku(
+  hamKayitlar: unknown[],
+  hamHareketler: unknown[],
+): { kayitlar: Kayit[]; hareketler: Hareket[]; atlanan: number } {
   let atlanan = 0;
   const kayitlar: Kayit[] = [];
   const idler = new Set<string>();
-  for (const k of ham.kayitlar) {
+  for (const k of hamKayitlar) {
     const okunan = kayitOku(k);
     if (!okunan || idler.has(okunan.id)) {
       atlanan += 1;
@@ -191,7 +192,7 @@ export function veriOku(ham: unknown): OkumaSonucu {
   }
   const hareketler: Hareket[] = [];
   const gorulen = new Set<string>();
-  for (const h of Array.isArray(ham.hareketler) ? ham.hareketler : []) {
+  for (const h of hamHareketler) {
     const okunan = hareketOku(h, idler);
     const anahtar = okunan ? `${okunan.kayitId}|${okunan.vade}` : "";
     if (!okunan || gorulen.has(anahtar)) {
@@ -201,13 +202,81 @@ export function veriOku(ham: unknown): OkumaSonucu {
     gorulen.add(anahtar);
     hareketler.push(okunan);
   }
+  return { kayitlar, hareketler, atlanan };
+}
+
+/** Turns stored or imported JSON into data. Throws `VeriHatasi` when it is not ours at all. */
+export function veriOku(ham: unknown): OkumaSonucu {
+  if (!nesne(ham) || !Array.isArray(ham.kayitlar)) throw new VeriHatasi("Bu dosya bir RVLX Vade yedeği değil.");
+  const surum = sayi(ham.surum);
+  if (surum !== undefined && surum > SEMA_SURUMU) {
+    throw new VeriHatasi("Bu yedek daha yeni bir RVLX Vade sürümüyle alınmış. Önce uygulamayı güncelleyin.");
+  }
+
+  const ust = listeOku(ham.kayitlar, Array.isArray(ham.hareketler) ? ham.hareketler : []);
+  let atlanan = ust.atlanan;
+  const ayarlar = ayarlarOku(ham.ayarlar);
+  const meta = metaOku(ham.meta);
+
+  const profiller: Profil[] = [];
+  const profilIdleri = new Set<string>();
+
+  if (Array.isArray(ham.profiller)) {
+    for (const p of ham.profiller) {
+      if (!nesne(p)) continue;
+      const id = metin(p.id, 80);
+      if (!id || profilIdleri.has(id)) continue;
+      const ad = metin(p.ad, 60) ?? (profiller.length === 0 ? VARSAYILAN_PROFIL_ADI : `Profil ${profiller.length + 1}`);
+      const pKayitlar = Array.isArray(p.kayitlar) ? p.kayitlar : [];
+      const pHareketler = Array.isArray(p.hareketler) ? p.hareketler : [];
+      const okunan = listeOku(pKayitlar, pHareketler);
+      atlanan += okunan.atlanan;
+      profilIdleri.add(id);
+      profiller.push({
+        id,
+        ad,
+        kayitlar: okunan.kayitlar,
+        hareketler: okunan.hareketler,
+        ornekVeri: p.ornekVeri === true,
+      });
+    }
+  }
+
+  if (profiller.length === 0) {
+    profiller.push({
+      id: VARSAYILAN_PROFIL_ID,
+      ad: VARSAYILAN_PROFIL_ADI,
+      kayitlar: ust.kayitlar,
+      hareketler: ust.hareketler,
+      ornekVeri: meta.ornekVeri,
+    });
+  }
+
+  const istenenAktif = metin(ham.aktifProfilId, 80);
+  const aktif = profiller.find((p) => p.id === istenenAktif) ?? profiller[0]!;
+
+  // If top-level `kayitlar` has data while a single un-synced default profile is empty, preserve top-level data.
+  if (profiller.length === 1 && aktif.kayitlar.length === 0 && ust.kayitlar.length > 0) {
+    aktif.kayitlar = ust.kayitlar;
+    aktif.hareketler = ust.hareketler;
+    aktif.ornekVeri = meta.ornekVeri;
+  }
+
   return {
-    veri: { ...bosVeri(), kayitlar, hareketler, ayarlar: ayarlarOku(ham.ayarlar), meta: metaOku(ham.meta) },
+    veri: {
+      ...bosVeri(),
+      kayitlar: aktif.kayitlar,
+      hareketler: aktif.hareketler,
+      ayarlar,
+      meta: { ...meta, ornekVeri: Boolean(aktif.ornekVeri) },
+      profiller,
+      aktifProfilId: aktif.id,
+    },
     atlanan,
   };
 }
 
 /** The JSON written to disk and to backup files. */
 export function veriYaz(veri: Veri): string {
-  return JSON.stringify({ uygulama: YEDEK_ISARETI, ...veri }, null, 2);
+  return JSON.stringify({ uygulama: YEDEK_ISARETI, ...aktifProfiliSenkronla(veri) }, null, 2);
 }

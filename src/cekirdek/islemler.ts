@@ -5,7 +5,16 @@
 
 import { gunEkle, parcala, type Gun } from "./tarih";
 import { hareketAnahtari } from "./donemler";
-import type { Hareket, HareketDurumu, Kayit, ParaBirimi, Veri } from "./tipler";
+import {
+  VARSAYILAN_PROFIL_ADI,
+  VARSAYILAN_PROFIL_ID,
+  type Hareket,
+  type HareketDurumu,
+  type Kayit,
+  type ParaBirimi,
+  type Profil,
+  type Veri,
+} from "./tipler";
 
 export function yeniId(): string {
   const rastgele = globalThis.crypto?.randomUUID?.();
@@ -118,4 +127,123 @@ export function denemeSonucu(
 /** Quick choices for "Ertele". */
 export function ertelemeSecenekleri(bugun: Gun): { gun: number; tarih: Gun }[] {
   return [1, 3, 7, 14].map((gun) => ({ gun, tarih: gunEkle(bugun, gun) }));
+}
+
+/* ----------------------------------------------------------------------------- Profiles */
+
+/**
+ * Syncs top-level `kayitlar`, `hareketler` and `meta.ornekVeri` into the active profile inside
+ * `veri.profiller`. Guarantees at least one profile ("arvelx" by default) always exists.
+ */
+export function aktifProfiliSenkronla(veri: Veri): Veri {
+  const mevcutListe = Array.isArray(veri.profiller) && veri.profiller.length > 0
+    ? veri.profiller
+    : [
+        {
+          id: VARSAYILAN_PROFIL_ID,
+          ad: VARSAYILAN_PROFIL_ADI,
+          kayitlar: veri.kayitlar,
+          hareketler: veri.hareketler,
+          ornekVeri: veri.meta.ornekVeri,
+        },
+      ];
+  const aktifId = mevcutListe.some((p) => p.id === veri.aktifProfilId)
+    ? veri.aktifProfilId
+    : mevcutListe[0]!.id;
+
+  const profiller = mevcutListe.map((p) =>
+    p.id === aktifId
+      ? {
+          ...p,
+          ad: p.ad.trim() || VARSAYILAN_PROFIL_ADI,
+          kayitlar: veri.kayitlar,
+          hareketler: veri.hareketler,
+          ornekVeri: veri.meta.ornekVeri,
+        }
+      : p,
+  );
+  return { ...veri, profiller, aktifProfilId: aktifId };
+}
+
+export function aktifProfil(veri: Veri): Profil {
+  const senkron = aktifProfiliSenkronla(veri);
+  return senkron.profiller.find((p) => p.id === senkron.aktifProfilId) ?? senkron.profiller[0]!;
+}
+
+/** Switches to another profile and loads its own isolated records and payment history. */
+export function profilSec(veri: Veri, profilId: string): Veri {
+  const senkron = aktifProfiliSenkronla(veri);
+  const hedef = senkron.profiller.find((p) => p.id === profilId);
+  if (!hedef || hedef.id === senkron.aktifProfilId) return senkron;
+  return {
+    ...senkron,
+    aktifProfilId: hedef.id,
+    kayitlar: hedef.kayitlar,
+    hareketler: hedef.hareketler,
+    meta: {
+      ...senkron.meta,
+      ilkKurulumBitti: true,
+      ornekVeri: Boolean(hedef.ornekVeri),
+    },
+  };
+}
+
+/** Creates a new empty profile with the given name and switches to it immediately. */
+export function profilEkle(veri: Veri, ad: string): Veri {
+  const temizAd = ad.trim().slice(0, 60);
+  if (!temizAd) return veri;
+  const senkron = aktifProfiliSenkronla(veri);
+  const yeni: Profil = {
+    id: `p_${yeniId()}`,
+    ad: temizAd,
+    kayitlar: [],
+    hareketler: [],
+    ornekVeri: false,
+  };
+  return {
+    ...senkron,
+    profiller: [...senkron.profiller, yeni],
+    aktifProfilId: yeni.id,
+    kayitlar: [],
+    hareketler: [],
+    meta: {
+      ...senkron.meta,
+      ilkKurulumBitti: true,
+      ornekVeri: false,
+    },
+  };
+}
+
+/** Renames an existing profile (e.g. changing the default "arvelx" name). */
+export function profilAdlandir(veri: Veri, profilId: string, yeniAd: string): Veri {
+  const temizAd = yeniAd.trim().slice(0, 60);
+  if (!temizAd) return veri;
+  const senkron = aktifProfiliSenkronla(veri);
+  return {
+    ...senkron,
+    profiller: senkron.profiller.map((p) => (p.id === profilId ? { ...p, ad: temizAd } : p)),
+  };
+}
+
+/** Deletes a profile (when there are at least 2 profiles) and switches to the first remaining one. */
+export function profilSil(veri: Veri, profilId: string): Veri {
+  const senkron = aktifProfiliSenkronla(veri);
+  if (senkron.profiller.length <= 1) return senkron;
+  const kalanlar = senkron.profiller.filter((p) => p.id !== profilId);
+  if (kalanlar.length === 0) return senkron;
+  const yeniAktif =
+    senkron.aktifProfilId === profilId
+      ? kalanlar[0]!
+      : (kalanlar.find((p) => p.id === senkron.aktifProfilId) ?? kalanlar[0]!);
+  return {
+    ...senkron,
+    profiller: kalanlar,
+    aktifProfilId: yeniAktif.id,
+    kayitlar: yeniAktif.kayitlar,
+    hareketler: yeniAktif.hareketler,
+    meta: {
+      ...senkron.meta,
+      ornekVeri: Boolean(yeniAktif.ornekVeri),
+    },
+  };
 }

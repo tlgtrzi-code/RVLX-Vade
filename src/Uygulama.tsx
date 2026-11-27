@@ -88,6 +88,13 @@ export function Uygulama({
 
   const bekleyen = useMemo(() => onayBekleyenler(veri, bugun).length, [veri, bugun]);
 
+  // Close record-specific dialogs when switching to another profile.
+  useEffect(() => {
+    setDetayId(null);
+    setForm(null);
+    setOnayAcik(false);
+  }, [veri.aktifProfilId]);
+
   /** Shows today's reminder once and records it; returns when it is saved. */
   async function hatirlat(): Promise<void> {
     const v = veriRef.current;

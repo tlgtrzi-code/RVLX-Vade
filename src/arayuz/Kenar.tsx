@@ -8,6 +8,7 @@ import { useState, type ReactNode } from "react";
 import { BAGIS_ADRESI } from "../arvelx";
 import { useDepo } from "../durum/Depo";
 import { baglantiAc } from "../platform/kopru";
+import { KenarProfilKutusu } from "./ProfilSecici";
 import { SosyalDugmeler } from "./Sosyal";
 
 export type Sayfa = "genel" | "odemeler" | "takvim" | "grafikler" | "ayarlar";
@@ -60,6 +61,7 @@ export function Kenar({
           <div className="marka-alt">{t("uygulama.slogan")}</div>
         </div>
       </div>
+      <KenarProfilKutusu />
       <nav className="menu">
         {SAYFALAR.map((s) => (
           <button key={s.id} className="menu-oge" aria-current={sayfa === s.id ? "page" : undefined} onClick={() => sec(s.id)}>
