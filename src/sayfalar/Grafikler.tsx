@@ -41,7 +41,7 @@ export function Grafikler({ kayitAc }: { kayitAc: (id: string) => void }) {
           </div>
         </div>
         <div className="panel-govde">
-          <NakitAkisi aylar={akis.aylar} tablo={akisTablo} yukseklik={280} />
+          <NakitAkisi aylar={akis.aylar} tablo={akisTablo} yukseklik={280} kayitAc={kayitAc} />
           <KurNotu eksik={akis.eksikKur} />
         </div>
       </section>

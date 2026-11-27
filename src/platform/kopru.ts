@@ -46,7 +46,14 @@ export async function veriYazHam(icerik: string, gun: string): Promise<void> {
 /** Writes an export into the user's Downloads folder and shows it; returns the full path. */
 export async function disariKaydet(dosyaAdi: string, icerik: string, tur: string): Promise<string> {
   if (!TAURI) {
-    const blob = new Blob([icerik], { type: tur });
+    let parca: BlobPart = icerik;
+    if (icerik.startsWith("base64:")) {
+      const ham = atob(icerik.slice(7));
+      const bayt = new Uint8Array(ham.length);
+      for (let i = 0; i < ham.length; i += 1) bayt[i] = ham.charCodeAt(i);
+      parca = bayt;
+    }
+    const blob = new Blob([parca], { type: tur });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = dosyaAdi;

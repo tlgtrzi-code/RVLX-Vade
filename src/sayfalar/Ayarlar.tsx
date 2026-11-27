@@ -6,7 +6,7 @@ import { ornekVeriEkle, ornekVeriTemizle } from "../cekirdek/ornekVeri";
 import { veriOku, veriYaz, VeriHatasi } from "../cekirdek/sema";
 import { PARA_BIRIMLERI, type Ayarlar as AyarTipi, type Dil, type ParaBirimi, type Tema, type Veri } from "../cekirdek/tipler";
 import { ARVELX_SITE, HESAP_ADRESLERI } from "../arvelx";
-import { gecmisCsv, odemelerCsv, takvimIcs } from "../arayuz/disaAktarim";
+import { gecmisCsv, gecmisXlsx, odemelerCsv, odemelerXlsx, takvimIcs } from "../arayuz/disaAktarim";
 import { Anahtar, OnayKutusu, Segment } from "../arayuz/ortak";
 import { tutarOku } from "../pencereler/KayitFormu";
 import { tarihBicimle } from "../dil";
@@ -261,6 +261,32 @@ export function Ayarlar() {
           </button>
         </div>
         <div className="dugme-izgara">
+          <button
+            className="dugme birincil"
+            onClick={() =>
+              void aktar(
+                `${t("csv.dosya")}-${gun}.xlsx`,
+                odemelerXlsx(veri, bugun, t),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              )
+            }
+          >
+            <FileSpreadsheet />
+            {t("xlsx.indir")}
+          </button>
+          <button
+            className="dugme"
+            onClick={() =>
+              void aktar(
+                `${t("csv.gecmisDosya")}-${gun}.xlsx`,
+                gecmisXlsx(veri, bugun, t),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              )
+            }
+          >
+            <History />
+            {t("xlsx.gecmisIndir")}
+          </button>
           <button className="dugme" onClick={() => void aktar(`${t("csv.dosya")}-${gun}.csv`, odemelerCsv(veri, bugun, t), "text/csv")}>
             <FileSpreadsheet />
             {t("ayar.csv")}

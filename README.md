@@ -190,10 +190,10 @@ the unmodified app; changing, redistributing or selling it is not allowed. Downl
 
 Node.js 22+, pnpm 11, Rust (rustup, MSVC) and Visual Studio C++ Build Tools.
 
-```bat
-GEREKLİ_PAKETLERİ_KUR.bat   :: dependencies
-DİREK_BAŞLAT.bat            :: run from source (pnpm tauri dev)
-EXE_VE_SETUP_DERLE.bat      :: installer -> release\RVLX-Vade-Setup-<version>.exe
+```bash
+pnpm install                # dependencies
+pnpm tauri dev              # run from source
+pnpm tauri build            # installer
 ```
 
 `pnpm test` runs the payment-logic and interface tests; `pnpm dev` opens the interface in a

@@ -1,10 +1,10 @@
 /** Totals for the overview cards and the charts, in the user's main currency. */
 
 import { donemler, donemTutari, hareketIndeksi, kayitAktif, kayitDurumu, type Donem } from "./donemler";
-import { Toplam } from "./para";
+import { cevir, Toplam } from "./para";
 import { bitisiYaklasanTaahhutler } from "./taahhut";
 import { ayAnahtari, ayEkle, ayinIlkGunu, ayinSonGunu, gunEkle, type Gun } from "./tarih";
-import type { Kategori, ParaBirimi, Veri } from "./tipler";
+import type { Kategori, Kayit, ParaBirimi, Veri } from "./tipler";
 
 export interface Tutar {
   deger: number;
@@ -41,6 +41,103 @@ export function ayOzeti(veri: Veri, bugun: Gun): AyOzeti {
     kalan: toplamla(veri, kalan),
     adet: liste.length,
     odenenAdet: odenen.length,
+  };
+}
+
+/** Next calendar month's payments (paid and still to pay) and its "YYYY-MM" key. */
+export function sonrakiAyOzeti(veri: Veri, bugun: Gun): AyOzeti & { ay: string } {
+  const bas = ayinIlkGunu(ayEkle(ayinIlkGunu(bugun), 1));
+  const ozet = ayOzetiAnahtarla(veri, ayAnahtari(bas), bugun);
+  return { ...ozet.ozet, ay: ayAnahtari(bas) };
+}
+
+export interface AyDetayi {
+  ay: string;
+  ozet: AyOzeti;
+  donemler: Donem[];
+  kategoriler: { kategori: Kategori; tutar: number; oran: number }[];
+}
+
+/** Full detail for any "YYYY-MM" month: summary totals, due items, and category shares. */
+export function ayOzetiAnahtarla(veri: Veri, ay: string, bugun: Gun): AyDetayi {
+  const bas = `${ay}-01` as Gun;
+  const son = ayinSonGunu(bas);
+  const liste = donemler(veri, bas, son, bugun).filter((d) => d.durum !== "yok");
+  const odenen = liste.filter((d) => d.durum === "odendi");
+  const kalan = liste.filter((d) => d.durum !== "odendi");
+  const toplam = toplamla(veri, liste);
+  const katMap = new Map<Kategori, number>();
+  for (const d of liste) {
+    const karsilik = cevir(d.tutar, d.paraBirimi, veri.ayarlar.anaPara, veri.ayarlar.kurlar);
+    if (karsilik !== null && karsilik > 0) {
+      katMap.set(d.kayit.kategori, (katMap.get(d.kayit.kategori) ?? 0) + karsilik);
+    }
+  }
+  const katToplam = [...katMap.values()].reduce((a, b) => a + b, 0);
+  const kategoriler = [...katMap.entries()]
+    .map(([kategori, tutar]) => ({ kategori, tutar, oran: katToplam > 0 ? tutar / katToplam : 0 }))
+    .sort((a, b) => b.tutar - a.tutar);
+
+  return {
+    ay,
+    ozet: {
+      toplam,
+      odenen: toplamla(veri, odenen),
+      kalan: toplamla(veri, kalan),
+      adet: liste.length,
+      odenenAdet: odenen.length,
+    },
+    donemler: liste,
+    kategoriler,
+  };
+}
+
+export interface YillikKayitKalemi {
+  kayit: Kayit;
+  adet: number;
+  toplam: number;
+  oran: number;
+  eksikKur: boolean;
+}
+
+/** 12-month projection broken down by record (ranked highest to lowest in main currency). */
+export function yillikKayitOzeti(veri: Veri, bugun: Gun): {
+  toplam: Tutar;
+  odenen: Tutar;
+  kalan: Tutar;
+  toplamAdet: number;
+  kayitlar: YillikKayitKalemi[];
+} {
+  const son = gunEkle(ayEkle(bugun, 12), -1);
+  const liste = donemler(veri, bugun, son, bugun).filter((d) => d.durum !== "yok");
+  const odenen = liste.filter((d) => d.durum === "odendi");
+  const kalan = liste.filter((d) => d.durum !== "odendi");
+  const toplam = toplamla(veri, liste);
+  const kovalar = new Map<string, { kayit: Kayit; adet: number; toplam: number; eksikKur: boolean }>();
+  for (const d of liste) {
+    let kova = kovalar.get(d.kayit.id);
+    if (!kova) {
+      kova = { kayit: d.kayit, adet: 0, toplam: 0, eksikKur: false };
+      kovalar.set(d.kayit.id, kova);
+    }
+    kova.adet += 1;
+    const c = cevir(d.tutar, d.paraBirimi, veri.ayarlar.anaPara, veri.ayarlar.kurlar);
+    if (c === null) kova.eksikKur = true;
+    else kova.toplam += c;
+  }
+  const kayitlar = [...kovalar.values()]
+    .map((k) => ({
+      ...k,
+      oran: toplam.deger > 0 ? k.toplam / toplam.deger : 0,
+    }))
+    .sort((a, b) => b.toplam - a.toplam || b.adet - a.adet);
+
+  return {
+    toplam,
+    odenen: toplamla(veri, odenen),
+    kalan: toplamla(veri, kalan),
+    toplamAdet: liste.length,
+    kayitlar,
   };
 }
 

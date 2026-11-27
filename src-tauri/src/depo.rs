@@ -93,7 +93,7 @@ pub fn gecerli_gun(gun: &str) -> bool {
 /// A safe file name for an export: letters, digits, `.`, `-`, `_`, and one of our extensions.
 pub fn temiz_ad(ad: &str) -> Result<(String, String), String> {
     let (kok, uzanti) = ad.rsplit_once('.').ok_or("Geçersiz dosya adı.")?;
-    if !matches!(uzanti, "json" | "csv" | "ics") {
+    if !matches!(uzanti, "json" | "csv" | "ics" | "xlsx") {
         return Err("Bu dosya türü kaydedilemez.".into());
     }
     let kok: String = kok
@@ -106,6 +106,39 @@ pub fn temiz_ad(ad: &str) -> Result<(String, String), String> {
         return Err("Geçersiz dosya adı.".into());
     }
     Ok((kok, uzanti.to_string()))
+}
+
+fn base64_deger(b: u8) -> Option<u8> {
+    match b {
+        b'A'..=b'Z' => Some(b - b'A'),
+        b'a'..=b'z' => Some(b - b'a' + 26),
+        b'0'..=b'9' => Some(b - b'0' + 52),
+        b'+' => Some(62),
+        b'/' => Some(63),
+        _ => None,
+    }
+}
+
+fn base64_coz(metin: &str) -> Option<Vec<u8>> {
+    let baytlar: Vec<u8> = metin.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    if baytlar.len() % 4 != 0 {
+        return None;
+    }
+    let mut cikti = Vec::with_capacity((baytlar.len() / 4) * 3);
+    for parca in baytlar.chunks_exact(4) {
+        let a = base64_deger(parca[0])?;
+        let b = base64_deger(parca[1])?;
+        cikti.push((a << 2) | (b >> 4));
+        if parca[2] != b'=' {
+            let c = base64_deger(parca[2])?;
+            cikti.push((b << 4) | (c >> 2));
+            if parca[3] != b'=' {
+                let d = base64_deger(parca[3])?;
+                cikti.push((c << 6) | d);
+            }
+        }
+    }
+    Some(cikti)
 }
 
 /// Writes an export into Downloads (Documents if there is none) without overwriting, and returns its path.
@@ -126,13 +159,18 @@ pub fn disari_kaydet(app: &AppHandle, dosya_adi: &str, icerik: &str) -> Result<P
         yol = klasor.join(format!("{kok} ({sira}).{uzanti}"));
         sira += 1;
     }
-    fs::write(&yol, icerik).map_err(|e| e.to_string())?;
+    if let Some(b64) = icerik.strip_prefix("base64:") {
+        let baytlar = base64_coz(b64).ok_or("Geçersiz dosya verisi.")?;
+        fs::write(&yol, &baytlar).map_err(|e| e.to_string())?;
+    } else {
+        fs::write(&yol, icerik).map_err(|e| e.to_string())?;
+    }
     Ok(yol)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{gecerli_gun, temiz_ad};
+    use super::{base64_coz, gecerli_gun, temiz_ad};
 
     #[test]
     fn accepts_only_day_strings() {
@@ -145,8 +183,15 @@ mod tests {
     #[test]
     fn export_names_cannot_leave_the_folder() {
         assert_eq!(temiz_ad("rvlx-vade-2026-11-26.csv").unwrap(), ("rvlx-vade-2026-11-26".into(), "csv".into()));
+        assert_eq!(temiz_ad("rvlx-vade-2026-11-26.xlsx").unwrap(), ("rvlx-vade-2026-11-26".into(), "xlsx".into()));
         assert_eq!(temiz_ad("..\\..\\evil.ics").unwrap().0, "-..-evil");
         assert!(temiz_ad("x.exe").is_err());
         assert!(temiz_ad("noext").is_err());
+    }
+
+    #[test]
+    fn decodes_base64_payloads() {
+        assert_eq!(base64_coz("UldMWCBWYWRl").unwrap(), b"RWLX Vade");
+        assert_eq!(base64_coz("UEs=").unwrap(), b"PK");
     }
 }

@@ -1,17 +1,19 @@
 /** All payments as cards or a sortable table, with search and filters. */
 
-import { Archive, ArrowDown, ArrowUp, LayoutGrid, Plus, Rows3, Search } from "lucide-react";
+import { Archive, ArrowDown, ArrowUp, FileSpreadsheet, LayoutGrid, Plus, Rows3, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { hareketIndeksi, kayitAktif, kayitDurumu, type KayitDurumu } from "../cekirdek/donemler";
 import { cevir } from "../cekirdek/para";
 import { sadelestir } from "../cekirdek/sablonlar";
 import { gunFarki } from "../cekirdek/tarih";
 import { KATEGORILER, type Kategori, type Kayit, type Periyot } from "../cekirdek/tipler";
+import { odemelerXlsx } from "../arayuz/disaAktarim";
 import { donemEtiketi, tutarMetni } from "../arayuz/gorunum";
 import { OdemeKarti } from "../arayuz/OdemeKarti";
 import { Avatar, Rozet, Segment } from "../arayuz/ortak";
 import { tarihBicimle } from "../dil";
 import { useDepo } from "../durum/Depo";
+import { disariKaydet } from "../platform/kopru";
 
 type Siralama = "tarih" | "tutar" | "ad";
 type Gorunum = "kart" | "tablo";
@@ -27,7 +29,7 @@ interface Satir {
 }
 
 export function Odemeler({ kayitAc, yeniAc, onayAc }: { kayitAc: (id: string) => void; yeniAc: () => void; onayAc: () => void }) {
-  const { veri, bugun, t } = useDepo();
+  const { veri, bugun, t, bildir } = useDepo();
   const dil = veri.ayarlar.dil;
   const [arama, setArama] = useState("");
   const [periyot, setPeriyot] = useState<Periyot | "tumu">("tumu");
@@ -123,6 +125,21 @@ export function Odemeler({ kayitAc, yeniAc, onayAc }: { kayitAc: (id: string) =>
           <option value="ad">{t("liste.sirala.ad")}</option>
         </select>
         <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+          <button
+            className="dugme"
+            onClick={() =>
+              void disariKaydet(
+                `${t("csv.dosya")}-${bugun}.xlsx`,
+                odemelerXlsx(veri, bugun, t),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              )
+                .then((yol) => bildir(t("ayar.kaydedildi", { yol })))
+                .catch((e) => bildir(String(e), "hata"))
+            }
+          >
+            <FileSpreadsheet />
+            {t("xlsx.indir")}
+          </button>
           <button className={`dugme${arsiv ? " secili" : ""}`} aria-pressed={arsiv} onClick={() => setArsiv((a) => !a)}>
             <Archive />
             {t("liste.arsiv")}

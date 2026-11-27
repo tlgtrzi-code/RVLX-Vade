@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { csvOlustur, icsOlustur } from "./disaAktar";
+import { csvOlustur, icsOlustur, xlsxOlustur } from "./disaAktar";
 import { bildirimGerekli, hatirlatmaIcerigi } from "./hatirlatma";
 import { cevapYaz } from "./islemler";
 import { ornekVeriEkle, ornekVeriTemizle } from "./ornekVeri";
-import { ayOzeti, kategoriDagilimi, nakitAkisi, yaklasanOzeti, yillikProjeksiyon } from "./ozet";
+import { ayOzeti, ayOzetiAnahtarla, kategoriDagilimi, nakitAkisi, sonrakiAyOzeti, yaklasanOzeti, yillikKayitOzeti, yillikProjeksiyon } from "./ozet";
 import { cevir } from "./para";
 import { veriOku, veriYaz, VeriHatasi } from "./sema";
 import { taahhutBitisi, taahhutDurumu } from "./taahhut";
@@ -77,9 +77,24 @@ describe("özet", () => {
     expect(ayOzeti(kurlu, bugun).toplam.deger).toBe(2000);
   });
 
-  it("counts payments due in the next 7 days", () => {
+  it("counts payments due in the next 7 days and computes next month summary", () => {
     const y = yaklasanOzeti(v, bugun, 7);
     expect(y.adet).toBe(2); // 22nd (USD) and 25th
+    const sa = sonrakiAyOzeti(v, bugun);
+    expect(sa.ay).toBe("2026-12");
+    expect(sa.adet).toBe(4); // kira (1000) + net (200) + ai (USD) + tek (500)
+    expect(sa.toplam.deger).toBe(1700);
+    const aralikDetay = ayOzetiAnahtarla(v, "2026-12", bugun);
+    expect(aralikDetay.donemler).toHaveLength(4);
+    expect(aralikDetay.kategoriler[0]?.kategori).toBe("ev");
+  });
+
+  it("breaks down 12-month projection by record", () => {
+    const kurlu = { ...v, ayarlar: { ...v.ayarlar, kurlar: { USD: 40, EUR: null } } };
+    const yk = yillikKayitOzeti(kurlu, bugun);
+    expect(yk.toplam.deger).toBe(yillikProjeksiyon(kurlu, bugun).deger);
+    expect(yk.kayitlar[0]?.kayit.id).toBe("kira");
+    expect(yk.kayitlar[0]?.toplam).toBe(12_000);
   });
 
   it("projects twelve months of payments", () => {
@@ -129,11 +144,28 @@ describe("hatırlatma", () => {
 });
 
 describe("dışa aktarma", () => {
-  it("writes Excel-friendly CSV", () => {
+  it("writes Excel-friendly CSV and valid styled .xlsx ZIP archives", () => {
     const csv = csvOlustur(["Ad", "Not"], [["Kira", 'iki "tırnak"; noktalı'], ["Su", undefined]]);
     expect(csv.startsWith("﻿")).toBe(true);
     expect(csv).toContain('Kira;"iki ""tırnak""; noktalı"\r\n');
     expect(csv).toContain("Su;\r\n");
+
+    const xlsx = xlsxOlustur([
+      {
+        ad: "Ödemeler",
+        sutunlar: [20, 15],
+        satirlar: [
+          { yukseklik: 28, hucreler: [{ deger: "Ad", stil: "tabloBaslik" }, { deger: "Tutar", stil: "tabloBaslikSag" }] },
+          { yukseklik: 22, hucreler: [{ deger: "Kira", stil: "veriKalin" }, { deger: 1500, stil: "veriPara" }] },
+        ],
+      },
+    ]);
+    expect(xlsx.startsWith("base64:UEsDB")).toBe(true); // PK\x03\x04 ZIP magic header in base64
+    const ham = Buffer.from(xlsx.slice(7), "base64").toString("utf8");
+    expect(ham).toContain("xl/workbook.xml");
+    expect(ham).toContain("xl/styles.xml");
+    expect(ham).toContain("xl/worksheets/sheet1.xml");
+    expect(ham).toContain("<v>1500</v>");
   });
 
   it("writes an iCalendar file with all-day events and alarms", () => {
