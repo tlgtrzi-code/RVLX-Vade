@@ -1,0 +1,147 @@
+import type { Gun } from "./tarih";
+
+/** How often a payment comes back. */
+export type Periyot = "aylik" | "yillik" | "tek" | "deneme";
+
+export const PARA_BIRIMLERI = ["TRY", "USD", "EUR"] as const;
+export type ParaBirimi = (typeof PARA_BIRIMLERI)[number];
+
+export const KATEGORILER = [
+  "eglence",
+  "iletisim",
+  "ev",
+  "yazilim",
+  "finans",
+  "sigorta",
+  "egitim",
+  "saglik",
+  "diger",
+] as const;
+export type Kategori = (typeof KATEGORILER)[number];
+
+export interface Taahhut {
+  baslangic: Gun;
+  bitis: Gun;
+}
+
+/**
+ * An introductory price: the first `adet` payments from `ilk` (a due day) cost `tutar`;
+ * the ones after cost the record's own `tutar`. Monthly and yearly records only.
+ * Example: "ilk 3 ay 175 TL, sonra 850 TL".
+ */
+export interface Kampanya {
+  tutar: number;
+  ilk: Gun;
+  adet: number;
+}
+
+/**
+ * One subscription, bill or one-off payment.
+ *
+ * - `aylik`: due every month on `gun` (1–31; a shorter month uses its last day), with no
+ *   end date. `ilkOdeme` is the first payment day the user entered (the form asks for a date).
+ * - `yillik`: due every year on `ay`/`gun` (29 Feb → 28 Feb in other years).
+ * - `tek`: due once on `tarih`.
+ * - `deneme`: a free trial that ends on `tarih`; afterwards it becomes `denemeSonrasi`.
+ */
+export interface Kayit {
+  id: string;
+  ad: string;
+  renk: string;
+  periyot: Periyot;
+  gun?: number;
+  ay?: number;
+  /** Monthly: the first payment day as entered; the countdown to it starts from the day the record was added. */
+  ilkOdeme?: Gun;
+  tarih?: Gun;
+  denemeSonrasi?: "aylik" | "yillik";
+  tutar: number;
+  paraBirimi: ParaBirimi;
+  kategori: Kategori;
+  /** Payments due before this day are not asked about (the day the record was added, by default). */
+  baslangic: Gun;
+  /** Set when the subscription was cancelled: nothing is due after this day. */
+  bitis?: Gun;
+  taahhut?: Taahhut;
+  kampanya?: Kampanya;
+  odemeYontemi?: string;
+  otomatikTalimat?: boolean;
+  aboneNo?: string;
+  not?: string;
+  olusturma: Gun;
+}
+
+/** The answer for one due payment, keyed by the record and its original due day. */
+export type HareketDurumu = "odendi" | "ertelendi" | "yok";
+
+export interface Hareket {
+  kayitId: string;
+  /** The original due day: it identifies the payment even after it was postponed. */
+  vade: Gun;
+  durum: HareketDurumu;
+  /** `odendi`: the day it was paid and the amount actually paid. */
+  odemeTarihi?: Gun;
+  tutar?: number;
+  paraBirimi?: ParaBirimi;
+  /** `ertelendi`: the new day it is due. */
+  yeniTarih?: Gun;
+  zaman: string;
+}
+
+export type Tema = "sistem" | "koyu" | "acik";
+export type Dil = "tr" | "en";
+
+export interface Ayarlar {
+  dil: Dil;
+  tema: Tema;
+  anaPara: ParaBirimi;
+  /** 1 unit of the currency in Turkish lira; `null` until the user enters it. */
+  kurlar: { USD: number | null; EUR: number | null };
+  kurTarihi?: Gun;
+  /** Reminders start this many days before the due day (0 = only on the day). */
+  hatirlatmaGunu: number;
+  acilistaKontrol: boolean;
+  arkaPlan: boolean;
+  guncellemeDenetle: boolean;
+  tanitimKapali: boolean;
+}
+
+export interface Meta {
+  ilkKurulumBitti: boolean;
+  ornekVeri: boolean;
+  sonBildirimGunu?: Gun;
+  sonGuncellemeKontrolu?: Gun;
+}
+
+export const SEMA_SURUMU = 1;
+
+export interface Veri {
+  surum: typeof SEMA_SURUMU;
+  kayitlar: Kayit[];
+  hareketler: Hareket[];
+  ayarlar: Ayarlar;
+  meta: Meta;
+}
+
+export const VARSAYILAN_AYARLAR: Ayarlar = {
+  dil: "tr",
+  tema: "sistem",
+  anaPara: "TRY",
+  kurlar: { USD: null, EUR: null },
+  hatirlatmaGunu: 3,
+  acilistaKontrol: true,
+  // On by default (owner, 2026-11-26): closing the window keeps the reminders running.
+  arkaPlan: true,
+  guncellemeDenetle: true,
+  tanitimKapali: false,
+};
+
+export function bosVeri(): Veri {
+  return {
+    surum: SEMA_SURUMU,
+    kayitlar: [],
+    hareketler: [],
+    ayarlar: { ...VARSAYILAN_AYARLAR, kurlar: { ...VARSAYILAN_AYARLAR.kurlar } },
+    meta: { ilkKurulumBitti: false, ornekVeri: false },
+  };
+}

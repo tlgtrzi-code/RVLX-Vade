@@ -1,0 +1,6 @@
+allowBuilds:
+  esbuild: true
+
+# pnpm deposu repo klasorunun icinde durur (G:\ARVELX\.cache\pnpm-store).
+# Kaynak kod ayri bir depoya tasinirsa bu satir silinebilir; pnpm varsayilan depoyu kullanir.
+storeDir: ../.cache/pnpm-store

@@ -1,0 +1,198 @@
+import { describe, expect, it } from "vitest";
+import { csvOlustur, icsOlustur } from "./disaAktar";
+import { bildirimGerekli, hatirlatmaIcerigi } from "./hatirlatma";
+import { cevapYaz } from "./islemler";
+import { ornekVeriEkle, ornekVeriTemizle } from "./ornekVeri";
+import { ayOzeti, kategoriDagilimi, nakitAkisi, yaklasanOzeti, yillikProjeksiyon } from "./ozet";
+import { cevir } from "./para";
+import { veriOku, veriYaz, VeriHatasi } from "./sema";
+import { taahhutBitisi, taahhutDurumu } from "./taahhut";
+import { bosVeri, type Kayit, type Veri } from "./tipler";
+
+function kayit(ek: Partial<Kayit> & Pick<Kayit, "id" | "periyot">): Kayit {
+  return {
+    ad: ek.id,
+    renk: "#45b3af",
+    tutar: 100,
+    paraBirimi: "TRY",
+    kategori: "diger",
+    baslangic: "2026-01-01",
+    olusturma: "2026-01-01",
+    ...ek,
+  };
+}
+
+function veri(...kayitlar: Kayit[]): Veri {
+  return { ...bosVeri(), kayitlar };
+}
+
+describe("para", () => {
+  const kurlar = { USD: 40, EUR: 50 };
+  it("converts through lira", () => {
+    expect(cevir(10, "USD", "TRY", kurlar)).toBe(400);
+    expect(cevir(400, "TRY", "USD", kurlar)).toBe(10);
+    expect(cevir(10, "EUR", "USD", kurlar)).toBe(12.5);
+  });
+  it("returns null when a rate is missing", () => {
+    expect(cevir(10, "USD", "TRY", { USD: null, EUR: 50 })).toBeNull();
+    expect(cevir(10, "TRY", "TRY", { USD: null, EUR: null })).toBe(10);
+  });
+});
+
+describe("taahhüt", () => {
+  it("computes progress, remaining time and the warning window", () => {
+    const t = { baslangic: "2026-01-01", bitis: taahhutBitisi("2026-01-01", 12) };
+    expect(t.bitis).toBe("2027-01-01");
+    const d = taahhutDurumu(t, "2026-12-15");
+    expect(d.kalanGun).toBe(17);
+    expect(d.bitiyor).toBe(true);
+    expect(d.bitti).toBe(false);
+    expect(d.oran).toBeCloseTo(348 / 365, 5);
+    expect(taahhutDurumu(t, "2027-01-02").bitti).toBe(true);
+    expect(taahhutDurumu(t, "2026-06-01").bitiyor).toBe(false);
+  });
+});
+
+describe("özet", () => {
+  const bugun = "2026-11-20";
+  const v = (() => {
+    let x = veri(
+      kayit({ id: "kira", periyot: "aylik", gun: 5, tutar: 1000, baslangic: "2026-11-01", kategori: "ev" }),
+      kayit({ id: "net", periyot: "aylik", gun: 25, tutar: 200, baslangic: "2026-11-01", kategori: "iletisim" }),
+      kayit({ id: "ai", periyot: "aylik", gun: 22, tutar: 20, paraBirimi: "USD", baslangic: "2026-11-01", kategori: "yazilim" }),
+      kayit({ id: "sigorta", periyot: "yillik", ay: 3, gun: 1, tutar: 1200, baslangic: "2026-11-01", kategori: "sigorta" }),
+      kayit({ id: "tek", periyot: "tek", tarih: "2026-12-10", tutar: 500, baslangic: "2026-11-01" }),
+    );
+    x = cevapYaz(x, "kira", "2026-11-05", { durum: "odendi" });
+    return x;
+  })();
+
+  it("splits this month into paid and remaining, and flags a missing rate", () => {
+    const o = ayOzeti(v, bugun);
+    expect(o.adet).toBe(3);
+    expect(o.odenen.deger).toBe(1000);
+    expect(o.kalan.deger).toBe(200);
+    expect(o.kalan.eksikKur).toEqual(["USD"]);
+    const kurlu = { ...v, ayarlar: { ...v.ayarlar, kurlar: { USD: 40, EUR: null } } };
+    expect(ayOzeti(kurlu, bugun).toplam.deger).toBe(2000);
+  });
+
+  it("counts payments due in the next 7 days", () => {
+    const y = yaklasanOzeti(v, bugun, 7);
+    expect(y.adet).toBe(2); // 22nd (USD) and 25th
+  });
+
+  it("projects twelve months of payments", () => {
+    const kurlu = { ...v, ayarlar: { ...v.ayarlar, kurlar: { USD: 40, EUR: null } } };
+    // From today to a year minus a day: 12 × net, 12 × ai (800 TL each), the yearly insurance,
+    // the one-off, and 12 rents (Dec 5 … Nov 5; this month's was before today).
+    expect(yillikProjeksiyon(kurlu, bugun).deger).toBe(12 * 200 + 12 * 800 + 1200 + 500 + 12 * 1000);
+  });
+
+  it("builds the 12-month cash flow from the current month", () => {
+    const { aylar } = nakitAkisi(v, bugun);
+    expect(aylar).toHaveLength(12);
+    expect(aylar[0]!.ay).toBe("2026-11");
+    expect(aylar[0]!.odenen).toBe(1000);
+    expect(aylar[1]!.toplam).toBe(1000 + 200 + 500);
+    expect(aylar[4]!.toplam).toBe(1000 + 200 + 1200); // March: yearly insurance
+  });
+
+  it("spreads yearly costs over months in the category chart", () => {
+    const { dilimler } = kategoriDagilimi(v, bugun);
+    expect(dilimler.find((d) => d.kategori === "sigorta")?.tutar).toBe(100);
+    expect(dilimler.find((d) => d.kategori === "ev")?.tutar).toBe(1000);
+    expect(dilimler.find((d) => d.kategori === "diger")).toBeUndefined(); // one-off left out
+  });
+});
+
+describe("hatırlatma", () => {
+  it("mentions payments within the reminder window and overdue ones, once a day", () => {
+    let v = veri(
+      kayit({ id: "a", periyot: "aylik", gun: 22, baslangic: "2026-11-01" }),
+      kayit({ id: "b", periyot: "aylik", gun: 28, baslangic: "2026-11-01" }),
+      kayit({ id: "c", periyot: "aylik", gun: 18, baslangic: "2026-11-01" }),
+    );
+    const h = hatirlatmaIcerigi(v, "2026-11-20");
+    expect(h?.yaklasan.map((s) => [s.ad, s.kalanGun])).toEqual([["a", 2]]);
+    expect(h?.onayBekleyen).toBe(1);
+    v = { ...v, meta: { ...v.meta, sonBildirimGunu: "2026-11-20" } };
+    expect(bildirimGerekli(v, "2026-11-20")).toBeNull();
+    expect(bildirimGerekli(v, "2026-11-21")).not.toBeNull();
+  });
+
+  it("mentions a commitment 30 days before it ends", () => {
+    const v = veri(kayit({ id: "a", periyot: "aylik", gun: 1, baslangic: "2026-12-01", taahhut: { baslangic: "2025-12-20", bitis: "2026-12-20" } }));
+    expect(hatirlatmaIcerigi(v, "2026-11-20")?.taahhut).toEqual([{ ad: "a", kalanGun: 30 }]);
+    expect(hatirlatmaIcerigi(v, "2026-11-21")).toBeNull();
+  });
+});
+
+describe("dışa aktarma", () => {
+  it("writes Excel-friendly CSV", () => {
+    const csv = csvOlustur(["Ad", "Not"], [["Kira", 'iki "tırnak"; noktalı'], ["Su", undefined]]);
+    expect(csv.startsWith("﻿")).toBe(true);
+    expect(csv).toContain('Kira;"iki ""tırnak""; noktalı"\r\n');
+    expect(csv).toContain("Su;\r\n");
+  });
+
+  it("writes an iCalendar file with all-day events and alarms", () => {
+    const v = veri(
+      kayit({ id: "a", ad: "Kira, ev", periyot: "aylik", gun: 25, baslangic: "2026-11-01" }),
+      kayit({ id: "b", periyot: "aylik", gun: 5, baslangic: "2026-11-01", taahhut: { baslangic: "2026-01-01", bitis: "2027-01-01" } }),
+    );
+    const ics = icsOlustur(v, "2026-11-20", {
+      takvimAdi: "RVLX Vade",
+      odemeBasligi: (ad, tutar) => `${ad} – ${tutar}`,
+      taahhutBasligi: (ad) => `${ad}: taahhüt bitiyor`,
+      tutarBicimle: (t) => `${t} TL`,
+    }, new Date("2026-11-20T10:00:00Z"));
+    expect(ics).toContain("BEGIN:VCALENDAR\r\n");
+    expect(ics).toContain("DTSTART;VALUE=DATE:20261125");
+    expect(ics).toContain("SUMMARY:Kira\\, ev – 100 TL");
+    expect(ics).toContain("TRIGGER:-P2DT15H");
+    expect(ics).toContain("UID:b-taahhut-2027-01-01@vade.rvlx");
+    // 12 of a (Nov 25 … Oct 25), 12 of b (Dec 5 … Nov 5) and the commitment end
+    expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(12 + 12 + 1);
+    for (const satir of ics.split("\r\n")) expect(new TextEncoder().encode(satir).length).toBeLessThanOrEqual(75);
+  });
+});
+
+describe("yedek okuma", () => {
+  it("round-trips its own data", () => {
+    let v = veri(kayit({ id: "a", periyot: "aylik", gun: 5, taahhut: { baslangic: "2026-01-01", bitis: "2027-01-01" }, not: "not" }));
+    v = cevapYaz(v, "a", "2026-02-05", { durum: "odendi", tutar: 90 });
+    v = cevapYaz(v, "a", "2026-03-05", { durum: "ertelendi", yeniTarih: "2026-03-09" });
+    const okunan = veriOku(JSON.parse(veriYaz(v)));
+    expect(okunan.atlanan).toBe(0);
+    expect(okunan.veri.kayitlar).toEqual(v.kayitlar);
+    expect(okunan.veri.hareketler).toEqual(v.hareketler);
+  });
+
+  it("drops damaged entries and rejects foreign files", () => {
+    const okunan = veriOku({
+      kayitlar: [
+        { id: "a", ad: "A", periyot: "aylik", gun: 40, tutar: 1, paraBirimi: "TRY", baslangic: "2026-01-01" },
+        { id: "b", ad: "B", periyot: "tek", tarih: "2026-05-01", tutar: 1, paraBirimi: "TRY", baslangic: "2026-01-01" },
+        { id: "c", ad: "C", periyot: "aylik", gun: 3, tutar: 1, paraBirimi: "GBP", baslangic: "2026-01-01" },
+      ],
+      hareketler: [{ kayitId: "zzz", vade: "2026-01-01", durum: "odendi" }],
+    });
+    expect(okunan.veri.kayitlar.map((k) => k.id)).toEqual(["b"]);
+    expect(okunan.atlanan).toBe(3);
+    expect(() => veriOku({ foo: 1 })).toThrow(VeriHatasi);
+    expect(() => veriOku({ surum: 99, kayitlar: [] })).toThrow(VeriHatasi);
+  });
+});
+
+describe("örnek veri", () => {
+  it("adds samples with history and removes only them", () => {
+    let v = veri(kayit({ id: "benim", periyot: "aylik", gun: 3 }));
+    v = ornekVeriEkle(v, "2026-11-20");
+    expect(v.kayitlar.length).toBeGreaterThan(5);
+    expect(v.meta.ornekVeri).toBe(true);
+    v = ornekVeriTemizle(v);
+    expect(v.kayitlar.map((k) => k.id)).toEqual(["benim"]);
+    expect(v.hareketler.every((h) => h.kayitId === "benim")).toBe(true);
+  });
+});
