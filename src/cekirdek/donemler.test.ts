@@ -32,6 +32,37 @@ describe("vadeler", () => {
     expect(vadeler(k, "2026-01-01", "2029-12-31")).toEqual(["2026-02-28", "2027-02-28", "2028-02-29", "2029-02-28"]);
   });
 
+  it("a 2-year payment on 20 Oct 2026 is next due on 20 Oct 2028", () => {
+    const k = kayit({
+      id: "cf",
+      periyot: "yillik",
+      ay: 10,
+      gun: 20,
+      yilAraligi: 2,
+      ilkOdeme: "2026-10-20",
+      baslangic: "2026-10-20",
+      tutar: 10.46,
+      paraBirimi: "USD",
+    });
+    expect(vadeler(k, "2026-01-01", "2031-12-31")).toEqual(["2026-10-20", "2028-10-20", "2030-10-20"]);
+    expect(vadeler(k, "2027-01-01", "2029-12-31")).toEqual(["2028-10-20"]);
+    expect(kayitDurumu(k, veri(k), "2026-12-01").sonraki?.tarih).toBe("2028-10-20");
+  });
+
+  it("a 3-year payment on 20 Oct 2026 is next due on 20 Oct 2029", () => {
+    const k = kayit({
+      id: "cf",
+      periyot: "yillik",
+      ay: 10,
+      gun: 20,
+      yilAraligi: 3,
+      ilkOdeme: "2026-10-20",
+      baslangic: "2026-10-20",
+    });
+    expect(vadeler(k, "2026-12-01", "2032-12-31")).toEqual(["2029-10-20", "2032-10-20"]);
+    expect(kayitDurumu(k, veri(k), "2026-12-01").sonraki?.tarih).toBe("2029-10-20");
+  });
+
   it("respects the record's start and cancellation", () => {
     const k = kayit({ id: "a", periyot: "aylik", gun: 10, baslangic: "2026-03-11", bitis: "2026-06-10" });
     expect(vadeler(k, "2026-01-01", "2026-12-31")).toEqual(["2026-04-10", "2026-05-10", "2026-06-10"]);
@@ -195,6 +226,22 @@ describe("kampanya (introductory price)", () => {
     // Due days from 20 Jan: 31 Jan, 28 Feb → campaign ends on 28 Feb (before tracking started).
     expect(kampanyaSonVadesi(k)).toBe("2026-02-28");
     expect(donemTutari(k, "2026-03-31")).toBe(100);
+  });
+
+  it("a 2-year introductory price covers payments, not calendar years", () => {
+    const k = kayit({
+      id: "a",
+      periyot: "yillik",
+      ay: 10,
+      gun: 20,
+      yilAraligi: 2,
+      ilkOdeme: "2026-10-20",
+      baslangic: "2026-10-20",
+      tutar: 20,
+      kampanya: { tutar: 10.46, ilk: "2026-10-20", adet: 1 },
+    });
+    expect(donemTutari(k, "2026-10-20")).toBe(10.46);
+    expect(donemTutari(k, "2028-10-20")).toBe(20);
   });
 
   it("works yearly and is ignored for one-off payments", () => {

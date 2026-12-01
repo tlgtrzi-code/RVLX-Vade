@@ -87,6 +87,8 @@ function kayitOku(d: unknown): Kayit | null {
     kayit.periyot = "yillik";
     kayit.gun = gun;
     kayit.ay = ay;
+    if (d.yilAraligi === 2 || d.yilAraligi === 3) kayit.yilAraligi = d.yilAraligi;
+    if (gecerliGun(d.ilkOdeme)) kayit.ilkOdeme = d.ilkOdeme;
   } else if (periyot === "tek" || periyot === "deneme") {
     if (!gecerliGun(d.tarih)) return null;
     kayit.periyot = periyot;

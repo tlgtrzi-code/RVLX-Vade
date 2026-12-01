@@ -8,7 +8,7 @@ import { sadelestir } from "../cekirdek/sablonlar";
 import { gunFarki } from "../cekirdek/tarih";
 import { KATEGORILER, type Kategori, type Kayit, type Periyot } from "../cekirdek/tipler";
 import { odemelerXlsx } from "../arayuz/disaAktarim";
-import { donemEtiketi, tutarMetni } from "../arayuz/gorunum";
+import { donemEtiketi, periyotMetni, tutarMetni } from "../arayuz/gorunum";
 import { OdemeKarti } from "../arayuz/OdemeKarti";
 import { Avatar, Rozet, Segment } from "../arayuz/ortak";
 import { tarihBicimle } from "../dil";
@@ -212,7 +212,7 @@ export function Odemeler({ kayitAc, yeniAc, onayAc }: { kayitAc: (id: string) =>
                       </span>
                     </td>
                     <td className="soluk">{t(`kategori.${kayit.kategori}`)}</td>
-                    <td className="soluk">{t(`periyot.${kayit.periyot}`)}</td>
+                    <td className="soluk">{periyotMetni(kayit, t)}</td>
                     <td className="sayi">{d ? tarihBicimle(d.tarih, dil) : "—"}</td>
                     <td>{e ? <Rozet ton={e.ton}>{e.metin}</Rozet> : <Rozet ton="notr">{t("durum.bitti")}</Rozet>}</td>
                     <td className="sag sayi">{tutarMetni(tutar, kayit.paraBirimi, dil)}</td>

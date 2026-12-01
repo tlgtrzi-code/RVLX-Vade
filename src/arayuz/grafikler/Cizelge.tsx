@@ -15,7 +15,7 @@ import { ayEkle, ayinIlkGunu, gunEkle, gunFarki, type Gun } from "../../cekirdek
 import type { Kayit } from "../../cekirdek/tipler";
 import { sureBicimle, tarihBicimle } from "../../dil";
 import { useDepo } from "../../durum/Depo";
-import { ayBasligi, basHarf, donemEtiketi, periyotKisa, tutarMetni } from "../gorunum";
+import { ayBasligi, basHarf, donemEtiketi, periyotKisa, periyotMetni, tutarMetni } from "../gorunum";
 import { Segment } from "../ortak";
 import { Balon, useGenislik, type BalonDurumu } from "./ortak";
 
@@ -109,7 +109,7 @@ export function Cizelge({ kayitAc }: { kayitAc?: (id: string) => void }) {
           </div>
           <div className="satir">
             <span>{t(`kategori.${d.kayit.kategori}`)}</span>
-            <span>{siradakiMi ? t("cizelge.siradakiOdeme") : t(`periyot.${d.kayit.periyot}`)}</span>
+            <span>{siradakiMi ? t("cizelge.siradakiOdeme") : periyotMetni(d.kayit, t)}</span>
           </div>
           <div className="satir">
             <span>{tarihBicimle(d.tarih, dil, "uzun")}</span>

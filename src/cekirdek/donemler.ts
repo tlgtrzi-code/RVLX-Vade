@@ -17,7 +17,7 @@ import {
   parcala,
   type Gun,
 } from "./tarih";
-import type { Hareket, Kayit, ParaBirimi, Veri } from "./tipler";
+import type { Hareket, Kayit, ParaBirimi, Veri, YilAraligi } from "./tipler";
 
 export type DonemDurumu = "odendi" | "yok" | "bekliyor" | "ertelendi" | "gecikti";
 
@@ -48,6 +48,17 @@ export function hareketIndeksi(hareketler: readonly Hareket[]): HareketIndeksi {
 /** The first and last day a record can have a payment, or null when it never has one. */
 function gecerlilik(kayit: Kayit): { ilk: Gun; son?: Gun } {
   return { ilk: kayit.baslangic, son: kayit.bitis };
+}
+
+/** Years between payments of a yearly record. Anything other than 2 or 3 is every year. */
+export function yilAraligi(kayit: Kayit): YilAraligi {
+  return kayit.periyot === "yillik" && (kayit.yilAraligi === 2 || kayit.yilAraligi === 3) ? kayit.yilAraligi : 1;
+}
+
+/** The first year `>= yil` that lands on the cycle starting at `capa`. */
+function cevrimYili(yil: number, capa: number, adim: number): number {
+  const fark = ((yil - capa) % adim + adim) % adim;
+  return fark === 0 ? yil : yil + (adim - fark);
 }
 
 /**
@@ -81,7 +92,12 @@ export function vadeler(kayit: Kayit, bas: Gun, son: Gun): Gun[] {
     case "yillik": {
       const ay = kayit.ay ?? 1;
       const gun = kayit.gun ?? 1;
-      for (let yil = parcala(alt).yil; yil <= parcala(ust).yil; yil += 1) {
+      const adim = yilAraligi(kayit);
+      const basYil = parcala(alt).yil;
+      // Every year ignores the anchor. A longer cycle counts from the first payment, or from
+      // the tracking start when an older file has no anchor.
+      const capa = adim === 1 ? basYil : parcala(kayit.ilkOdeme ?? kayit.baslangic).yil;
+      for (let yil = cevrimYili(basYil, capa, adim); yil <= parcala(ust).yil; yil += adim) {
         const vade = aydaGun(yil, ay, gun);
         if (vade >= alt && vade <= ust) sonuc.push(vade);
       }
@@ -107,7 +123,7 @@ export function oncekiVade(kayit: Kayit, vade: Gun): Gun {
     }
     case "yillik": {
       const { yil } = parcala(vade);
-      return aydaGun(yil - 1, kayit.ay ?? 1, kayit.gun ?? 1);
+      return aydaGun(yil - yilAraligi(kayit), kayit.ay ?? 1, kayit.gun ?? 1);
     }
     default:
       return enKucuk(kayit.olusturma, vade);
@@ -125,7 +141,8 @@ export function kampanyaSonVadesi(kayit: Kayit): Gun | null {
   const k = kayit.kampanya;
   if (!k || (kayit.periyot !== "aylik" && kayit.periyot !== "yillik") || k.adet < 1) return null;
   const adet = Math.min(Math.floor(k.adet), KAMPANYA_EN_COK);
-  const ust = kayit.periyot === "aylik" ? ayEkle(k.ilk, adet + 1) : ayEkle(k.ilk, (adet + 1) * 12);
+  const adimYil = kayit.periyot === "yillik" ? yilAraligi(kayit) : 1;
+  const ust = kayit.periyot === "aylik" ? ayEkle(k.ilk, adet + 1) : ayEkle(k.ilk, (adet + 1) * 12 * adimYil);
   const liste = vadeler({ ...kayit, baslangic: k.ilk, bitis: undefined }, k.ilk, ust);
   return liste[adet - 1] ?? null;
 }
@@ -215,8 +232,16 @@ export function onayBekleyenler(veri: Veri, bugun: Gun): Donem[] {
   return sonuc.sort(sirala);
 }
 
-/** How far ahead the next payment of a record is looked for (covers yearly ones). */
-const ILERI_BAKIS_GUN = 800;
+/**
+ * How far ahead the next payment of a record is looked for.
+ * A 3-year cycle is about 1 096 days, so the window stays past that.
+ */
+const ILERI_BAKIS_GUN = 1200;
+
+/** The next nominal due day on or after `bugun`, inside the look-ahead used by the cards. */
+export function sonrakiAcikVade(kayit: Kayit, bugun: Gun): Gun | undefined {
+  return vadeler(kayit, bugun, gunEkle(bugun, ILERI_BAKIS_GUN))[0];
+}
 
 export interface KayitDurumu {
   /** Past payments without an answer. */

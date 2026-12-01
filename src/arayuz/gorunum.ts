@@ -1,6 +1,6 @@
 /** Shared wording and colour decisions for payments, so every screen says the same thing. */
 
-import type { Donem } from "../cekirdek/donemler";
+import { yilAraligi, type Donem } from "../cekirdek/donemler";
 import { paraBicimle } from "../cekirdek/para";
 import { gunFarki, parcala, type Gun } from "../cekirdek/tarih";
 import type { Kategori, Kayit, ParaBirimi, Veri } from "../cekirdek/tipler";
@@ -40,8 +40,13 @@ export function tekrarMetni(k: Kayit, t: Ceviri, dil: Veri["ayarlar"]["dil"]): s
   switch (k.periyot) {
     case "aylik":
       return (k.gun ?? 1) >= 31 ? t("kart.herAySon") : t("kart.herAy", { gun: k.gun ?? 1 });
-    case "yillik":
-      return t("kart.herYil", { tarih: tarihBicimle(`2024-${String(k.ay ?? 1).padStart(2, "0")}-${String(k.gun ?? 1).padStart(2, "0")}`, dil, "gunAy") });
+    case "yillik": {
+      const tarih = tarihBicimle(`2024-${String(k.ay ?? 1).padStart(2, "0")}-${String(k.gun ?? 1).padStart(2, "0")}`, dil, "gunAy");
+      const aralik = yilAraligi(k);
+      if (aralik === 2) return t("kart.herIkiYil", { tarih });
+      if (aralik === 3) return t("kart.herUcYil", { tarih });
+      return t("kart.herYil", { tarih });
+    }
     default:
       return k.tarih ? tarihBicimle(k.tarih, dil, "uzun") : "";
   }
@@ -49,8 +54,23 @@ export function tekrarMetni(k: Kayit, t: Ceviri, dil: Veri["ayarlar"]["dil"]): s
 
 export function periyotKisa(k: Kayit, t: Ceviri): string {
   if (k.periyot === "aylik") return t("periyot.aylikKisa");
-  if (k.periyot === "yillik") return t("periyot.yillikKisa");
+  if (k.periyot === "yillik") {
+    const aralik = yilAraligi(k);
+    if (aralik === 2) return t("periyot.ikiYilKisa");
+    if (aralik === 3) return t("periyot.ucYilKisa");
+    return t("periyot.yillikKisa");
+  }
   return "";
+}
+
+/** "Yıllık", "2 yıllık" or "3 yıllık" — the period name shown next to a record. */
+export function periyotMetni(k: Kayit, t: Ceviri): string {
+  if (k.periyot === "yillik") {
+    const aralik = yilAraligi(k);
+    if (aralik === 2) return t("periyot.ikiYillik");
+    if (aralik === 3) return t("periyot.ucYillik");
+  }
+  return t(`periyot.${k.periyot}`);
 }
 
 /**

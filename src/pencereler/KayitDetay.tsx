@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { hareketIndeksi, kayitDurumu, kampanyaSonVadesi } from "../cekirdek/donemler";
 import { cevapSil, cevapYaz, kayitSil, kayitSonlandir, kayitYenidenBaslat } from "../cekirdek/islemler";
 import { taahhutDurumu } from "../cekirdek/taahhut";
-import { donemEtiketi, tekrarMetni, tutarMetni } from "../arayuz/gorunum";
+import { donemEtiketi, periyotMetni, tekrarMetni, tutarMetni } from "../arayuz/gorunum";
 import { Avatar, Modal, OnayKutusu, Rozet, YokIkonu } from "../arayuz/ortak";
 import { sureBicimle, tarihBicimle } from "../dil";
 import { useDepo } from "../durum/Depo";
@@ -27,7 +27,7 @@ export function KayitDetay({ kayitId, kapat, duzenle, onayAc }: { kayitId: strin
   const bitmis = Boolean(kayit.bitis && kayit.bitis < bugun);
 
   const satirlar: [string, string | undefined][] = [
-    [t("form.periyot"), `${t(`periyot.${kayit.periyot}`)} · ${tekrarMetni(kayit, t, dil)}`],
+    [t("form.periyot"), `${periyotMetni(kayit, t)} · ${tekrarMetni(kayit, t, dil)}`],
     [t("form.ilkOdeme"), kayit.ilkOdeme ? tarihBicimle(kayit.ilkOdeme, dil) : undefined],
     [t("form.tutar"), tutarMetni(kayit.tutar, kayit.paraBirimi, dil)],
     [

@@ -215,6 +215,32 @@ describe("yedek okuma", () => {
     expect(() => veriOku({ foo: 1 })).toThrow(VeriHatasi);
     expect(() => veriOku({ surum: 99, kayitlar: [] })).toThrow(VeriHatasi);
   });
+
+  it("keeps a 2-year cycle and drops an interval other than 2 or 3", () => {
+    const okunan = veriOku({
+      kayitlar: [
+        {
+          id: "a",
+          ad: "Alan adı",
+          periyot: "yillik",
+          ay: 10,
+          gun: 20,
+          yilAraligi: 2,
+          ilkOdeme: "2026-10-20",
+          tutar: 10.46,
+          paraBirimi: "USD",
+          baslangic: "2026-10-20",
+        },
+        { id: "b", ad: "Eski", periyot: "yillik", ay: 3, gun: 1, yilAraligi: 4, tutar: 1, paraBirimi: "TRY", baslangic: "2026-01-01" },
+      ],
+      hareketler: [],
+    });
+    expect(okunan.atlanan).toBe(0);
+    expect(okunan.veri.kayitlar[0]).toMatchObject({ yilAraligi: 2, ilkOdeme: "2026-10-20" });
+    expect(okunan.veri.kayitlar[1]?.yilAraligi).toBeUndefined();
+    const geri = veriOku(JSON.parse(veriYaz(okunan.veri))).veri;
+    expect(geri.kayitlar[0]).toMatchObject({ yilAraligi: 2, ilkOdeme: "2026-10-20" });
+  });
 });
 
 describe("örnek veri", () => {

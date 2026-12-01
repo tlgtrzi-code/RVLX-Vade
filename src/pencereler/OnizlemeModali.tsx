@@ -28,7 +28,7 @@ import { cevir, paraBicimle } from "../cekirdek/para";
 import { taahhutDurumu } from "../cekirdek/taahhut";
 import { ayAnahtari, ayEkle, gunFarki, parcala, type Gun } from "../cekirdek/tarih";
 import type { Kayit, Taahhut } from "../cekirdek/tipler";
-import { ayBasligi, donemEtiketi, kalanEtiketi, kategoriRengi, periyotKisa, tutarMetni } from "../arayuz/gorunum";
+import { ayBasligi, donemEtiketi, kalanEtiketi, kategoriRengi, periyotKisa, periyotMetni, tutarMetni } from "../arayuz/gorunum";
 import { Avatar, Cubuk, Modal, Rozet, Segment } from "../arayuz/ortak";
 import { sureBicimle, tarihBicimle } from "../dil";
 import { useDepo } from "../durum/Depo";
@@ -228,7 +228,7 @@ export function AyDetayModali({
                   <div className="orta">
                     <div className="bas-satir">
                       <strong>{d.kayit.ad}</strong>
-                      <span className="periyot-etiket">{t(`periyot.${d.kayit.periyot}`)}</span>
+                      <span className="periyot-etiket">{periyotMetni(d.kayit, t)}</span>
                     </div>
                     <div className="alt-satir">
                       <span>{t(`kategori.${d.kayit.kategori}`)}</span>
@@ -459,7 +459,7 @@ export function YillikDetayModali({
               <div className="orta">
                 <div className="bas-satir">
                   <strong>{item.kayit.ad}</strong>
-                  <span className="periyot-etiket">{t(`periyot.${item.kayit.periyot}`)}</span>
+                  <span className="periyot-etiket">{periyotMetni(item.kayit, t)}</span>
                   <span className="soluk" style={{ fontSize: 12 }}>
                     · {t("grafik.adet", { n: item.adet })}
                   </span>
