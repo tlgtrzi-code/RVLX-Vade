@@ -17,7 +17,7 @@ import {
   parcala,
   type Gun,
 } from "./tarih";
-import type { Hareket, Kayit, ParaBirimi, Veri, YilAraligi } from "./tipler";
+import type { AyAraligi, Hareket, Kayit, ParaBirimi, Veri, YilAraligi } from "./tipler";
 
 export type DonemDurumu = "odendi" | "yok" | "bekliyor" | "ertelendi" | "gecikti";
 
@@ -55,6 +55,12 @@ export function yilAraligi(kayit: Kayit): YilAraligi {
   return kayit.periyot === "yillik" && (kayit.yilAraligi === 2 || kayit.yilAraligi === 3) ? kayit.yilAraligi : 1;
 }
 
+/** Months between payments of a monthly record. Anything outside 2–6 is every month. */
+export function ayAraligi(kayit: Kayit): AyAraligi {
+  const n = kayit.ayAraligi;
+  return kayit.periyot === "aylik" && (n === 2 || n === 3 || n === 4 || n === 5 || n === 6) ? n : 1;
+}
+
 /** The first year `>= yil` that lands on the cycle starting at `capa`. */
 function cevrimYili(yil: number, capa: number, adim: number): number {
   const fark = ((yil - capa) % adim + adim) % adim;
@@ -74,18 +80,31 @@ export function vadeler(kayit: Kayit, bas: Gun, son: Gun): Gun[] {
   switch (kayit.periyot) {
     case "aylik": {
       const gun = kayit.gun ?? 1;
+      const adim = ayAraligi(kayit);
       const a = parcala(alt);
       const u = parcala(ust);
-      let yil = a.yil;
-      let ay = a.ay;
-      while (yil < u.yil || (yil === u.yil && ay <= u.ay)) {
-        const vade = aydaGun(yil, ay, gun);
-        if (vade >= alt && vade <= ust) sonuc.push(vade);
-        ay += 1;
-        if (ay > 12) {
-          ay = 1;
-          yil += 1;
+      if (adim === 1) {
+        let yil = a.yil;
+        let ay = a.ay;
+        while (yil < u.yil || (yil === u.yil && ay <= u.ay)) {
+          const vade = aydaGun(yil, ay, gun);
+          if (vade >= alt && vade <= ust) sonuc.push(vade);
+          ay += 1;
+          if (ay > 12) {
+            ay = 1;
+            yil += 1;
+          }
         }
+        break;
+      }
+      const capa = parcala(kayit.ilkOdeme ?? kayit.baslangic);
+      const capaIdx = capa.yil * 12 + (capa.ay - 1);
+      const altIdx = a.yil * 12 + (a.ay - 1);
+      const ustIdx = u.yil * 12 + (u.ay - 1);
+      const fark = ((altIdx - capaIdx) % adim + adim) % adim;
+      for (let idx = fark === 0 ? altIdx : altIdx + (adim - fark); idx <= ustIdx; idx += adim) {
+        const vade = aydaGun(Math.floor(idx / 12), (idx % 12) + 1, gun);
+        if (vade >= alt && vade <= ust) sonuc.push(vade);
       }
       break;
     }
@@ -118,7 +137,7 @@ export function oncekiVade(kayit: Kayit, vade: Gun): Gun {
   if (kayit.ilkOdeme && vade <= kayit.ilkOdeme) return enKucuk(kayit.olusturma, vade);
   switch (kayit.periyot) {
     case "aylik": {
-      const { yil, ay } = parcala(ayEkle(vade, -1));
+      const { yil, ay } = parcala(ayEkle(vade, -ayAraligi(kayit)));
       return aydaGun(yil, ay, kayit.gun ?? 1);
     }
     case "yillik": {
@@ -141,8 +160,9 @@ export function kampanyaSonVadesi(kayit: Kayit): Gun | null {
   const k = kayit.kampanya;
   if (!k || (kayit.periyot !== "aylik" && kayit.periyot !== "yillik") || k.adet < 1) return null;
   const adet = Math.min(Math.floor(k.adet), KAMPANYA_EN_COK);
+  const adimAy = kayit.periyot === "aylik" ? ayAraligi(kayit) : 1;
   const adimYil = kayit.periyot === "yillik" ? yilAraligi(kayit) : 1;
-  const ust = kayit.periyot === "aylik" ? ayEkle(k.ilk, adet + 1) : ayEkle(k.ilk, (adet + 1) * 12 * adimYil);
+  const ust = kayit.periyot === "aylik" ? ayEkle(k.ilk, (adet + 1) * adimAy) : ayEkle(k.ilk, (adet + 1) * 12 * adimYil);
   const liste = vadeler({ ...kayit, baslangic: k.ilk, bitis: undefined }, k.ilk, ust);
   return liste[adet - 1] ?? null;
 }

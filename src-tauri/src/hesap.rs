@@ -204,7 +204,7 @@ pub fn web_iptal(app: &AppHandle) {
 
 /// DPAPI: the file opens only for the same Windows user on the same PC.
 #[cfg(windows)]
-mod dpapi {
+pub(crate) mod dpapi {
     use std::ffi::c_void;
 
     #[repr(C)]
@@ -242,11 +242,9 @@ mod dpapi {
         fn LocalFree(bellek: *mut c_void) -> *mut c_void;
     }
 
-    const EK: &[u8] = b"RVLX Vade hesap";
-
-    fn calistir(veri: &[u8], koru: bool) -> Option<Vec<u8>> {
+    fn calistir(veri: &[u8], ek_bayt: &[u8], koru: bool) -> Option<Vec<u8>> {
         let giris = Blob { boyut: veri.len() as u32, veri: veri.as_ptr() as *mut u8 };
-        let ek = Blob { boyut: EK.len() as u32, veri: EK.as_ptr() as *mut u8 };
+        let ek = Blob { boyut: ek_bayt.len() as u32, veri: ek_bayt.as_ptr() as *mut u8 };
         let mut cikis = Blob { boyut: 0, veri: std::ptr::null_mut() };
         // SAFETY: the input blobs point at live slices for the call; the output buffer is
         // allocated by Windows and released with LocalFree after it is copied.
@@ -266,20 +264,34 @@ mod dpapi {
     }
 
     pub fn sifrele(veri: &[u8]) -> Option<Vec<u8>> {
-        calistir(veri, true)
+        calistir(veri, b"RVLX Vade hesap", true)
     }
 
     pub fn coz(veri: &[u8]) -> Option<Vec<u8>> {
-        calistir(veri, false)
+        calistir(veri, b"RVLX Vade hesap", false)
+    }
+
+    pub fn sifrele_ek(veri: &[u8], ek: &[u8]) -> Option<Vec<u8>> {
+        calistir(veri, ek, true)
+    }
+
+    pub fn coz_ek(veri: &[u8], ek: &[u8]) -> Option<Vec<u8>> {
+        calistir(veri, ek, false)
     }
 }
 
 #[cfg(not(windows))]
-mod dpapi {
+pub(crate) mod dpapi {
     pub fn sifrele(veri: &[u8]) -> Option<Vec<u8>> {
         Some(veri.to_vec())
     }
     pub fn coz(veri: &[u8]) -> Option<Vec<u8>> {
+        Some(veri.to_vec())
+    }
+    pub fn sifrele_ek(veri: &[u8], _ek: &[u8]) -> Option<Vec<u8>> {
+        Some(veri.to_vec())
+    }
+    pub fn coz_ek(veri: &[u8], _ek: &[u8]) -> Option<Vec<u8>> {
         Some(veri.to_vec())
     }
 }

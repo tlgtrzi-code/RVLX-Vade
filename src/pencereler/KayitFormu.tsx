@@ -5,7 +5,7 @@
 
 import { ChevronDown, Sparkles } from "lucide-react";
 import { useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
-import { sonrakiAcikVade, vadeler, yilAraligi } from "../cekirdek/donemler";
+import { ayAraligi, sonrakiAcikVade, vadeler, yilAraligi } from "../cekirdek/donemler";
 import { kayitEkle, kayitGuncelle, yeniId } from "../cekirdek/islemler";
 import { sablonAdi, sablonAra, type Sablon } from "../cekirdek/sablonlar";
 import { taahhutBitisi } from "../cekirdek/taahhut";
@@ -53,6 +53,7 @@ export function KayitFormu({ mevcut, kapat, kaydedildi }: { mevcut?: Kayit; kapa
     mevcut?.periyot === "yillik" ? yillikFormTarihi(mevcut, bugun) : bugun,
   );
   const [aralik, setAralik] = useState<1 | 2 | 3>(mevcut ? yilAraligi(mevcut) : 1);
+  const [ayAralik, setAyAralik] = useState<1 | 2 | 3 | 4 | 5 | 6>(mevcut ? ayAraligi(mevcut) : 1);
   const [tarih, setTarih] = useState<Gun>(mevcut?.tarih ?? bugun);
   // Monthly: a date, not a day number; the day of the month comes from it.
   const [aylikTarih, setAylikTarih] = useState<Gun>(() => {
@@ -85,7 +86,18 @@ export function KayitFormu({ mevcut, kapat, kaydedildi }: { mevcut?: Kayit; kapa
   const [kampanyaAdet, setKampanyaAdet] = useState(mevcut?.kampanya?.adet ?? 3);
   const [kampanyaIlk, setKampanyaIlk] = useState<Gun>(mevcut?.kampanya?.ilk ?? bugun);
   const [detayAcik, setDetayAcik] = useState(
-    Boolean(mevcut && (mevcut.taahhut || mevcut.kampanya || mevcut.odemeYontemi || mevcut.aboneNo || mevcut.not || mevcut.otomatikTalimat || mevcut.kategori !== "diger")),
+    Boolean(
+      mevcut &&
+        (mevcut.taahhut ||
+          mevcut.kampanya ||
+          mevcut.odemeYontemi ||
+          mevcut.aboneNo ||
+          mevcut.not ||
+          mevcut.otomatikTalimat ||
+          mevcut.kategori !== "diger" ||
+          (mevcut.ayAraligi !== undefined && mevcut.ayAraligi > 1) ||
+          (mevcut.yilAraligi !== undefined && mevcut.yilAraligi > 1)),
+    ),
   );
   const [oneriAcik, setOneriAcik] = useState(false);
   const [oneriIndeks, setOneriIndeks] = useState(0);
@@ -119,15 +131,31 @@ export function KayitFormu({ mevcut, kapat, kaydedildi }: { mevcut?: Kayit; kapa
     }
     return sonrakiAcikVade(gecici, bugun);
   }, [periyot, yillikTarih, aralik, bugun, paraBirimi, kategori]);
+  const siradakiAylik = useMemo(() => {
+    if (periyot !== "aylik" || !gecerliGun(aylikTarih)) return undefined;
+    const gecici: Kayit = {
+      id: "",
+      ad: "",
+      renk: "",
+      periyot: "aylik",
+      gun: parcala(aylikTarih).gun,
+      tutar: 0,
+      paraBirimi,
+      kategori,
+      baslangic: aylikTarih,
+      olusturma: aylikTarih,
+      ilkOdeme: aylikTarih,
+    };
+    if (ayAralik !== 1) gecici.ayAraligi = ayAralik;
+    return sonrakiAcikVade(gecici, bugun);
+  }, [periyot, aylikTarih, ayAralik, bugun, paraBirimi, kategori]);
   const kampanyaSayi = tutarOku(kampanyaTutar);
 
   /** The first due day from today for the schedule being typed: where a new campaign starts. */
   function sonrakiVade(): Gun {
     if (periyot === "yillik") return siradakiYillik ?? bugun;
-    if (!gecerliGun(aylikTarih)) return bugun;
-    if (aylikTarih >= bugun) return aylikTarih;
-    const gecici = { id: "", ad: "", renk: "", periyot: "aylik" as const, gun: parcala(aylikTarih).gun, tutar: 0, paraBirimi, kategori, baslangic: bugun, olusturma: bugun };
-    return vadeler(gecici, bugun, ayEkle(bugun, 2))[0] ?? bugun;
+    if (periyot === "aylik") return siradakiAylik ?? bugun;
+    return bugun;
   }
 
   const hatalar = {
@@ -194,6 +222,7 @@ export function KayitFormu({ mevcut, kapat, kaydedildi }: { mevcut?: Kayit; kapa
     if (periyot === "aylik") {
       kayit.gun = parcala(aylikTarih).gun;
       kayit.ilkOdeme = aylikTarih;
+      if (ayAralik !== 1) kayit.ayAraligi = ayAralik;
       // A first payment later than the tracking start: nothing is due before it.
       if (aylikTarih > kayit.baslangic) kayit.baslangic = aylikTarih;
     }
@@ -309,19 +338,17 @@ export function KayitFormu({ mevcut, kapat, kaydedildi }: { mevcut?: Kayit; kapa
             <div className="alan">
               <label htmlFor="f-ilk">{t("form.ilkOdeme")}</label>
               <input id="f-ilk" type="date" className="girdi" value={aylikTarih} onChange={(e) => setAylikTarih(e.target.value)} />
-              <span className="ipucu">{t("form.ilkOdemeIpucu")}</span>
+              {siradakiAylik && (
+                <span className="ipucu">
+                  {ayAralik === 1
+                    ? t("form.aylikIpucu", { tarih: tarihBicimle(siradakiAylik, dil) })
+                    : t("form.aylikIpucuCok", { n: ayAralik, tarih: tarihBicimle(siradakiAylik, dil) })}
+                </span>
+              )}
             </div>
           )}
           {periyot === "yillik" && (
             <div className="alan">
-              <span className="etiket" id="f-aralik-etiket">{t("form.yilAraligi")}</span>
-              <div className="cip-satir" role="group" aria-labelledby="f-aralik-etiket">
-                {([1, 2, 3] as const).map((n) => (
-                  <button key={n} type="button" className="cip" aria-pressed={aralik === n} onClick={() => setAralik(n)}>
-                    {t(n === 1 ? "form.birYil" : n === 2 ? "form.ikiYil" : "form.ucYil")}
-                  </button>
-                ))}
-              </div>
               <label htmlFor="f-yillik">{t("form.yillikTarih")}</label>
               <input id="f-yillik" type="date" className="girdi" value={yillikTarih} onChange={(e) => setYillikTarih(e.target.value)} />
               {siradakiYillik && (
@@ -385,6 +412,26 @@ export function KayitFormu({ mevcut, kapat, kaydedildi }: { mevcut?: Kayit; kapa
           </button>
           {detayAcik && (
             <div className="govde">
+              {(periyot === "aylik" || periyot === "yillik") && (
+                <div className="alan">
+                  <span className="etiket" id="f-aralik-etiket">
+                    {periyot === "aylik" ? t("form.ayAraligi") : t("form.yilAraligi")}
+                  </span>
+                  <div className="cip-satir" role="group" aria-labelledby="f-aralik-etiket">
+                    {periyot === "aylik"
+                      ? ([1, 2, 3, 4, 5, 6] as const).map((n) => (
+                          <button key={n} type="button" className="cip" aria-pressed={ayAralik === n} onClick={() => setAyAralik(n)}>
+                            {n === 1 ? t("form.herAy") : t("form.aydaBir", { n })}
+                          </button>
+                        ))
+                      : ([1, 2, 3] as const).map((n) => (
+                          <button key={n} type="button" className="cip" aria-pressed={aralik === n} onClick={() => setAralik(n)}>
+                            {t(n === 1 ? "form.birYil" : n === 2 ? "form.ikiYil" : "form.ucYil")}
+                          </button>
+                        ))}
+                  </div>
+                </div>
+              )}
               <div className="alan-satir">
                 <div className="alan">
                   <label htmlFor="f-kategori">{t("form.kategori")}</label>
@@ -472,7 +519,7 @@ export function KayitFormu({ mevcut, kapat, kaydedildi }: { mevcut?: Kayit; kapa
                         <select id="f-kadet" className="girdi" value={kampanyaAdet} onChange={(e) => setKampanyaAdet(Number(e.target.value))}>
                           {KAMPANYA_ADETLERI.map((n) => (
                             <option key={n} value={n}>
-                              {periyot === "aylik" ? t("form.ay", { n }) : aralik > 1 ? t("form.odemeAdet", { n }) : t("form.yil", { n })}
+                              {periyot === "aylik" && ayAralik === 1 ? t("form.ay", { n }) : periyot === "yillik" && aralik === 1 ? t("form.yil", { n }) : t("form.odemeAdet", { n })}
                             </option>
                           ))}
                         </select>
@@ -488,7 +535,12 @@ export function KayitFormu({ mevcut, kapat, kaydedildi }: { mevcut?: Kayit; kapa
                         Number.isFinite(tutarSayi) && (
                           <span className="ipucu" style={{ gridColumn: "1 / -1" }}>
                             {t("form.kampanyaOzet", {
-                              adet: periyot === "aylik" ? t("form.ay", { n: kampanyaAdet }) : aralik > 1 ? t("form.odemeAdet", { n: kampanyaAdet }) : t("form.yil", { n: kampanyaAdet }),
+                              adet:
+                                periyot === "aylik" && ayAralik === 1
+                                  ? t("form.ay", { n: kampanyaAdet })
+                                  : periyot === "yillik" && aralik === 1
+                                    ? t("form.yil", { n: kampanyaAdet })
+                                    : t("form.odemeAdet", { n: kampanyaAdet }),
                               kampanya: `${kampanyaTutar} ${paraBirimi}`,
                               tutar: `${tutar} ${paraBirimi}`,
                             })}

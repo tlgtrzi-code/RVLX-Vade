@@ -32,6 +32,19 @@ describe("vadeler", () => {
     expect(vadeler(k, "2026-01-01", "2029-12-31")).toEqual(["2026-02-28", "2027-02-28", "2028-02-29", "2029-02-28"]);
   });
 
+  it("a 6-month payment on 20 Oct 2026 is next due on 20 Apr 2027", () => {
+    const k = kayit({
+      id: "alti",
+      periyot: "aylik",
+      gun: 20,
+      ayAraligi: 6,
+      ilkOdeme: "2026-10-20",
+      baslangic: "2026-10-20",
+    });
+    expect(vadeler(k, "2026-10-01", "2027-10-31")).toEqual(["2026-10-20", "2027-04-20", "2027-10-20"]);
+    expect(kayitDurumu(k, veri(k), "2026-12-01").sonraki?.tarih).toBe("2027-04-20");
+  });
+
   it("a 2-year payment on 20 Oct 2026 is next due on 20 Oct 2028", () => {
     const k = kayit({
       id: "cf",

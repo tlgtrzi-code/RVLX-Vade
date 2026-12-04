@@ -34,4 +34,5 @@ export const URUNLER: { ad: string; aciklama: MetinAnahtari; url: string; platfo
   { ad: "RVLX AI", aciklama: "arvelx.ai", url: `${ARVELX_SITE}/urunler/rvlx-ai`, platform: "Windows" },
   { ad: "RVLX Media", aciklama: "arvelx.media", url: `${ARVELX_SITE}/urunler/rvlx-media`, platform: "Android" },
   { ad: "RVLX Media Desktop", aciklama: "arvelx.mediaDesktop", url: `${ARVELX_SITE}/urunler/RVLX-Media-Desktop`, platform: "Windows" },
+  { ad: "RVLX Studio", aciklama: "arvelx.studio", url: `${ARVELX_SITE}/urunler/rvlx-studio`, platform: "Windows" },
 ];

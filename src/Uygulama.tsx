@@ -31,6 +31,7 @@ import {
   arkaPlanAyarla,
   baslikCubugu,
   bildirimGoster,
+  telegramGonder,
   gosterilinceDinle,
   hesapCikis,
   hesapHatasi,
@@ -101,7 +102,7 @@ export function Uygulama({
     const h = bildirimGerekli(v, bugun);
     if (!h) return;
     const { baslik, metin } = bildirimMetni(h, t);
-    await bildirimGoster(baslik, metin);
+    await Promise.all([bildirimGoster(baslik, metin), telegramGonder(`${baslik}\n${metin}`)]);
     const sonra = { ...v, meta: { ...v.meta, sonBildirimGunu: bugun } };
     degistir(() => sonra);
     await hemenKaydet(sonra);

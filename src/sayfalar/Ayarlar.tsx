@@ -9,7 +9,9 @@ import { ARVELX_SITE, HESAP_ADRESLERI } from "../arvelx";
 import { gecmisCsv, gecmisXlsx, odemelerCsv, odemelerXlsx, takvimIcs } from "../arayuz/disaAktarim";
 import { Anahtar, OnayKutusu, Segment } from "../arayuz/ortak";
 import { AyarlarProfilBolumu } from "../arayuz/ProfilSecici";
+import { bildirimGoster, telegramGonder } from "../platform/kopru";
 import { tutarOku } from "../pencereler/KayitFormu";
+import { TelegramAyari } from "./TelegramAyari";
 import { tarihBicimle } from "../dil";
 import { useDepo } from "../durum/Depo";
 import { useHesap } from "../durum/hesap";
@@ -169,11 +171,15 @@ export function Ayarlar() {
         <div className="ayar-satir">
           <div className="yazi">
             <strong>{t("ayar.dil")}</strong>
+            <span>{t("ayar.dilAlt")}</span>
           </div>
-          <select className="girdi kontrol" value={a.dil} onChange={(e) => ayarla("dil", e.target.value as Dil)} aria-label={t("ayar.dil")}>
-            <option value="tr">Türkçe</option>
-            <option value="en">English</option>
-          </select>
+          <div className="cip-satir" role="group" aria-label={t("ayar.dil")}>
+            {(["tr", "en"] as Dil[]).map((d) => (
+              <button key={d} type="button" className="cip" aria-pressed={a.dil === d} onClick={() => ayarla("dil", d)}>
+                {d === "tr" ? "Türkçe" : "English"}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="ayar-satir">
           <div className="yazi">
@@ -234,6 +240,45 @@ export function Ayarlar() {
               </option>
             ))}
           </select>
+        </div>
+        <TelegramAyari />
+        <div className="ayar-satir" style={{ alignItems: "flex-start" }}>
+          <div className="yazi">
+            <strong>{t("ayar.deneme")}</strong>
+            <span>{t("ayar.denemeAlt")}</span>
+          </div>
+          <button
+            className="dugme birincil"
+            type="button"
+            onClick={() => {
+              const baslik = t("ayar.denemeBaslik");
+              const metin = t("ayar.denemeMetin");
+              void (async () => {
+                const [pencere, telegram] = await Promise.all([bildirimGoster(baslik, metin), telegramGonder(`${baslik}\n${metin}`)]);
+                if (telegram === "engel") {
+                  bildir(t("ayar.telegramHata.engel"), "hata");
+                  return;
+                }
+                if (telegram === "sohbet") {
+                  bildir(t("ayar.telegramHata.sohbet"), "hata");
+                  return;
+                }
+                const telegramGitti = telegram === "ok";
+                bildir(
+                  pencere && telegramGitti
+                    ? t("ayar.denemeIkisi")
+                    : pencere
+                      ? t("ayar.denemePencere")
+                      : telegramGitti
+                        ? t("ayar.denemeTelegram")
+                        : t("ayar.denemeYok"),
+                  pencere || telegramGitti ? "bilgi" : "hata",
+                );
+              })();
+            }}
+          >
+            {t("ayar.deneme")}
+          </button>
         </div>
         <Anahtar
           secili={a.acilistaKontrol}

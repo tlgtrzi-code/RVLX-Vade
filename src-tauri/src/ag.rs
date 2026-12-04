@@ -27,6 +27,17 @@ pub enum Cevap {
     Ulasilamadi,
 }
 
+pub fn json_al(adres: &str) -> Cevap {
+    let yanit = match ajan().get(adres).timeout(Duration::from_secs(20)).call() {
+        Ok(y) => y,
+        Err(ureq::Error::Status(_, y)) => y,
+        Err(ureq::Error::Transport(_)) => return Cevap::Ulasilamadi,
+    };
+    let durum = yanit.status();
+    let govde = yanit.into_json::<serde_json::Value>().unwrap_or(serde_json::Value::Null);
+    Cevap::Tamam(durum, govde)
+}
+
 pub fn json_gonder(adres: &str, govde: &serde_json::Value) -> Cevap {
     let istek = ajan()
         .post(adres)

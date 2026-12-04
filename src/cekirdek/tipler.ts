@@ -6,6 +6,9 @@ export type Periyot = "aylik" | "yillik" | "tek" | "deneme";
 /** Years between two payments of a yearly record. Missing means every year. */
 export type YilAraligi = 1 | 2 | 3;
 
+/** Months between payments of a monthly record. Missing means every month. */
+export type AyAraligi = 1 | 2 | 3 | 4 | 5 | 6;
+
 export const PARA_BIRIMLERI = ["TRY", "USD", "EUR"] as const;
 export type ParaBirimi = (typeof PARA_BIRIMLERI)[number];
 
@@ -41,8 +44,9 @@ export interface Kampanya {
 /**
  * One subscription, bill or one-off payment.
  *
- * - `aylik`: due every month on `gun` (1–31; a shorter month uses its last day), with no
- *   end date. `ilkOdeme` is the first payment day the user entered (the form asks for a date).
+ * - `aylik`: due every `ayAraligi` months (1–6; missing means 1) on `gun` (1–31; a shorter
+ *   month uses its last day), with no end date. `ilkOdeme` is the first payment day the user
+ *   entered; a 2–6 month record counts its cycle from that day.
  * - `yillik`: due every `yilAraligi` years (1, 2 or 3; missing means 1) on `ay`/`gun`
  *   (29 Feb → 28 Feb in other years). A 2- or 3-year record stores `ilkOdeme` as the
  *   cycle anchor: a payment on 2026-10-20 is next due on 2028-10-20 or 2029-10-20.
@@ -61,6 +65,8 @@ export interface Kayit {
    * Meaningful with `ilkOdeme`, which anchors which years are on the cycle.
    */
   yilAraligi?: 2 | 3;
+  /** Months between payments. Only 2–6 are stored; 1 is the default and is omitted. */
+  ayAraligi?: 2 | 3 | 4 | 5 | 6;
   /**
    * Monthly: the first payment day as entered; the countdown to it starts from the day the
    * record was added. Yearly, 2 or 3 years: the payment date the cycle is counted from.

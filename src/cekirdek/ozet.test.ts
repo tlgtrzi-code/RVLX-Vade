@@ -238,6 +238,15 @@ describe("yedek okuma", () => {
     expect(okunan.atlanan).toBe(0);
     expect(okunan.veri.kayitlar[0]).toMatchObject({ yilAraligi: 2, ilkOdeme: "2026-10-20" });
     expect(okunan.veri.kayitlar[1]?.yilAraligi).toBeUndefined();
+    const aylik = veriOku({
+      kayitlar: [
+        { id: "a", ad: "Altı ay", periyot: "aylik", gun: 20, ayAraligi: 6, ilkOdeme: "2026-10-20", tutar: 10, paraBirimi: "TRY", baslangic: "2026-10-20" },
+        { id: "b", ad: "Bozuk", periyot: "aylik", gun: 5, ayAraligi: 7, tutar: 1, paraBirimi: "TRY", baslangic: "2026-01-01" },
+      ],
+      hareketler: [],
+    });
+    expect(aylik.veri.kayitlar[0]).toMatchObject({ ayAraligi: 6, ilkOdeme: "2026-10-20" });
+    expect(aylik.veri.kayitlar[1]?.ayAraligi).toBeUndefined();
     const geri = veriOku(JSON.parse(veriYaz(okunan.veri))).veri;
     expect(geri.kayitlar[0]).toMatchObject({ yilAraligi: 2, ilkOdeme: "2026-10-20" });
   });

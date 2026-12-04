@@ -80,6 +80,8 @@ function kayitOku(d: unknown): Kayit | null {
     if (gun === undefined) return null;
     kayit.gun = gun;
     if (gecerliGun(d.ilkOdeme)) kayit.ilkOdeme = d.ilkOdeme;
+    const ayAraligi = tamSayi(d.ayAraligi, 2, 6);
+    if (ayAraligi === 2 || ayAraligi === 3 || ayAraligi === 4 || ayAraligi === 5 || ayAraligi === 6) kayit.ayAraligi = ayAraligi;
   } else if (periyot === "yillik") {
     const gun = tamSayi(d.gun, 1, 31);
     const ay = tamSayi(d.ay, 1, 12);

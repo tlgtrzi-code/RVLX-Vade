@@ -18,6 +18,7 @@ const IZINLI_ALANLAR: &[&str] = &[
     "tiktok.com",
     "www.facebook.com",
     "facebook.com",
+    "t.me",
 ];
 
 pub fn izinli_adres(url: &str) -> bool {
@@ -319,6 +320,8 @@ mod tests {
     fn opens_only_known_https_hosts() {
         assert!(izinli_adres("https://arvelx.com/urunler/rvlx-kasa"));
         assert!(izinli_adres("https://github.com/tlgtrzi-code/RVLX-Vade/releases/latest"));
+        assert!(izinli_adres("https://t.me/BotFather"));
+        assert!(!izinli_adres("https://t.me.evil.example/BotFather"));
         assert!(!izinli_adres("http://arvelx.com"));
         assert!(!izinli_adres("https://arvelx.com.evil.example/"));
         assert!(!izinli_adres("https://user@arvelx.com/"));

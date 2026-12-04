@@ -10,6 +10,7 @@ mod depo;
 mod guncelle;
 mod hesap;
 mod sistem;
+mod telegram;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -87,6 +88,26 @@ fn otomatik_baslatma_ayarla(acik: bool) -> Result<String, String> {
 #[tauri::command]
 fn bildirim_goster(app: AppHandle, baslik: String, metin: String) -> bool {
     sistem::bildirim(&app, &baslik, &metin)
+}
+
+#[tauri::command]
+fn telegram_durum(app: AppHandle) -> telegram::Durum {
+    telegram::durum(&app)
+}
+
+#[tauri::command]
+fn telegram_bagla(app: AppHandle, jeton: String) -> telegram::BaglaSonuc {
+    telegram::bagla(&app, &jeton)
+}
+
+#[tauri::command]
+fn telegram_kopar(app: AppHandle) {
+    telegram::kopar(&app);
+}
+
+#[tauri::command]
+fn telegram_gonder(app: AppHandle, metin: String) -> String {
+    telegram::gonder(&app, &metin)
 }
 
 #[tauri::command]
@@ -278,6 +299,10 @@ pub fn run() {
             otomatik_baslatma_durumu,
             otomatik_baslatma_ayarla,
             bildirim_goster,
+            telegram_durum,
+            telegram_bagla,
+            telegram_kopar,
+            telegram_gonder,
             arka_plan_ayarla,
             baslik_cubugu,
             pencereyi_goster,

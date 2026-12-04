@@ -89,6 +89,34 @@ export async function otomatikBaslatmaAyarla(acik: boolean): Promise<OtomatikBas
   return invoke<OtomatikBaslatma>("otomatik_baslatma_ayarla", { acik });
 }
 
+export interface TelegramDurum {
+  bagli: boolean;
+  kullanici: string | null;
+}
+
+export type TelegramBagla = "bagli" | "sohbet_yok" | "jeton" | "baglanti";
+
+export async function telegramDurum(): Promise<TelegramDurum> {
+  if (!TAURI) return { bagli: false, kullanici: null };
+  return invoke<TelegramDurum>("telegram_durum");
+}
+
+export async function telegramBagla(jeton: string): Promise<{ durum: TelegramBagla; kullanici: string | null }> {
+  if (!TAURI) return { durum: "baglanti", kullanici: null };
+  return invoke("telegram_bagla", { jeton });
+}
+
+export async function telegramKopar(): Promise<void> {
+  if (TAURI) await invoke("telegram_kopar");
+}
+
+export type TelegramGonder = "ok" | "yok" | "engel" | "sohbet" | "baglanti";
+
+export async function telegramGonder(metin: string): Promise<TelegramGonder> {
+  if (!TAURI) return "yok";
+  return invoke<TelegramGonder>("telegram_gonder", { metin });
+}
+
 export async function bildirimGoster(baslik: string, metin: string): Promise<boolean> {
   if (!TAURI) {
     console.info(`[bildirim] ${baslik}: ${metin}`);

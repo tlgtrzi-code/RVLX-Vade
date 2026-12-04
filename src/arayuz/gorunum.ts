@@ -1,6 +1,6 @@
 /** Shared wording and colour decisions for payments, so every screen says the same thing. */
 
-import { yilAraligi, type Donem } from "../cekirdek/donemler";
+import { ayAraligi, yilAraligi, type Donem } from "../cekirdek/donemler";
 import { paraBicimle } from "../cekirdek/para";
 import { gunFarki, parcala, type Gun } from "../cekirdek/tarih";
 import type { Kategori, Kayit, ParaBirimi, Veri } from "../cekirdek/tipler";
@@ -38,8 +38,12 @@ export function tutarMetni(tutar: number, birim: ParaBirimi, dil: Veri["ayarlar"
 /** "Her ayın 15. günü", "Her yıl 14 Kasım", or the date for one-offs and trials. */
 export function tekrarMetni(k: Kayit, t: Ceviri, dil: Veri["ayarlar"]["dil"]): string {
   switch (k.periyot) {
-    case "aylik":
-      return (k.gun ?? 1) >= 31 ? t("kart.herAySon") : t("kart.herAy", { gun: k.gun ?? 1 });
+    case "aylik": {
+      const n = ayAraligi(k);
+      const gun = k.gun ?? 1;
+      if (n === 1) return gun >= 31 ? t("kart.herAySon") : t("kart.herAy", { gun });
+      return gun >= 31 ? t("kart.herAySonCok", { n }) : t("kart.herAyCok", { n, gun });
+    }
     case "yillik": {
       const tarih = tarihBicimle(`2024-${String(k.ay ?? 1).padStart(2, "0")}-${String(k.gun ?? 1).padStart(2, "0")}`, dil, "gunAy");
       const aralik = yilAraligi(k);
@@ -53,7 +57,10 @@ export function tekrarMetni(k: Kayit, t: Ceviri, dil: Veri["ayarlar"]["dil"]): s
 }
 
 export function periyotKisa(k: Kayit, t: Ceviri): string {
-  if (k.periyot === "aylik") return t("periyot.aylikKisa");
+  if (k.periyot === "aylik") {
+    const n = ayAraligi(k);
+    return n === 1 ? t("periyot.aylikKisa") : t("periyot.ayKisa", { n });
+  }
   if (k.periyot === "yillik") {
     const aralik = yilAraligi(k);
     if (aralik === 2) return t("periyot.ikiYilKisa");
@@ -65,6 +72,10 @@ export function periyotKisa(k: Kayit, t: Ceviri): string {
 
 /** "Yıllık", "2 yıllık" or "3 yıllık" — the period name shown next to a record. */
 export function periyotMetni(k: Kayit, t: Ceviri): string {
+  if (k.periyot === "aylik") {
+    const n = ayAraligi(k);
+    if (n > 1) return t("periyot.aylikCok", { n });
+  }
   if (k.periyot === "yillik") {
     const aralik = yilAraligi(k);
     if (aralik === 2) return t("periyot.ikiYillik");
