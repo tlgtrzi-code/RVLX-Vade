@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { surumOku, zorunluMu } from "./guncelleme";
+import { notSatirlari, surumOku, zorunluMu } from "./guncelleme";
 import { kurlariOku } from "./kur";
 
 const ON = "https://github.com/tlgtrzi-code/RVLX-Vade/releases/download/rvlx-vade-v1.2.0/";
@@ -39,6 +39,48 @@ describe("update check", () => {
     expect(zorunluMu("En düşük sürüm: 1.1.5", "1.1.0")).toBe(true);
     expect(zorunluMu("En düşük sürüm: v1.1.5", "1.1.5")).toBe(false);
     expect(zorunluMu("En dusuk surum: 1.1.5", "1.2.0")).toBe(false);
+  });
+});
+
+describe("release notes on the forced-update card", () => {
+  const NOTLAR = [
+    "## 🎉 RVLX Vade 1.2.0",
+    "",
+    "Zorunlu güncelleme: evet",
+    "",
+    "### ✨ Bu sürümde gelenler (1.2.0)",
+    "",
+    "- 📱 **Telegram bildirimi (isteğe bağlı):** Ayarlar › Hatırlatmalar'da kendi botunuzu bağlayın.",
+    "- 🔔 **Deneme bildirimi:** hemen bir bildirim gösterir.",
+    "- Küçük hata düzeltmeleri, [ayrıntılar](https://github.com/x) burada",
+    "- **Zorunlu güncelleme: evet**",
+    "- 🌐 **Dil seçimi:** Türkçe ve English.",
+    "- 🧩 **RVLX Studio:** ürünler arasında.",
+    "",
+    "### 📜 Önceki sürümlerde gelenler",
+    "",
+    "- 📅 **2 ve 3 yıllık ödemeler (1.0.3):** eski madde",
+  ].join("\r\n");
+
+  it("takes the first bullet titles of this release, never the folded ones", () => {
+    expect(notSatirlari(NOTLAR)).toEqual([
+      "Telegram bildirimi (isteğe bağlı)",
+      "Deneme bildirimi",
+      "Küçük hata düzeltmeleri, ayrıntılar burada",
+      "Dil seçimi",
+    ]);
+    expect(notSatirlari(NOTLAR, 10)).not.toContain("2 ve 3 yıllık ödemeler (1.0.3)");
+    expect(notSatirlari("Yalnızca düz metin, madde yok.")).toEqual([]);
+  });
+
+  it("cuts a long line", () => {
+    const [satir] = notSatirlari(`- ${"a".repeat(200)}`);
+    expect(satir!.length).toBe(90);
+    expect(satir!.endsWith("…")).toBe(true);
+  });
+
+  it("comes with the release that is read", () => {
+    expect(surumOku(surum("- **Yeni:** bir şey"), "1.1.0")!.notlar).toEqual(["Yeni"]);
   });
 });
 

@@ -87,7 +87,7 @@ export function ArvelxUrunleri({ kapat }: { kapat: () => void }) {
         {URUNLER.map((u) => (
           <div key={u.ad} className="urun-kart">
             <div className="bas">
-              <img src="/arvelx-mark.png" alt="" width={28} height={28} />
+              <img src={u.ikon} alt="" width={28} height={28} />
               <div>
                 <strong>{u.ad}</strong>
                 <div className="cok-soluk" style={{ fontSize: 12 }}>

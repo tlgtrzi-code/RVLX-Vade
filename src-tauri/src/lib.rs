@@ -15,13 +15,15 @@ mod telegram;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
 pub(crate) const KONTROL_ARGUMANI: &str = "--kontrol";
 const TEPSI: &str = "vade";
 const GOSTER_OLAYI: &str = "vade://goster";
+/// The tray menu's "Hesap" / "Güncellemeleri denetle", sent to the page after the window is shown.
+const TEPSI_OLAYI: &str = "vade://tepsi";
 /// A hidden sign-in check that is still running after this long exits by itself (a page that
 /// failed to load must not leave a process behind).
 const KONTROL_SURESI: Duration = Duration::from_secs(90);
@@ -110,12 +112,31 @@ fn telegram_gonder(app: AppHandle, metin: String) -> String {
     telegram::gonder(&app, &metin)
 }
 
+/// The tray menu's labels, in the page's language.
+struct TepsiEtiketleri<'a> {
+    ac: &'a str,
+    hesap: &'a str,
+    denetle: &'a str,
+    cik: &'a str,
+}
+
 #[tauri::command]
-fn arka_plan_ayarla(app: AppHandle, arka_plan: State<'_, ArkaPlan>, kalici: State<'_, Kalici>, acik: bool, ac: String, cik: String) -> Result<(), String> {
+#[allow(clippy::too_many_arguments)]
+fn arka_plan_ayarla(
+    app: AppHandle,
+    arka_plan: State<'_, ArkaPlan>,
+    kalici: State<'_, Kalici>,
+    acik: bool,
+    ac: String,
+    hesap: String,
+    denetle: String,
+    cik: String,
+) -> Result<(), String> {
     arka_plan.0.store(acik, Ordering::SeqCst);
     if acik {
         kalici.0.store(true, Ordering::SeqCst);
-        tepsi_kur(&app, &ac, &cik).map_err(|e| e.to_string())
+        let etiketler = TepsiEtiketleri { ac: &ac, hesap: &hesap, denetle: &denetle, cik: &cik };
+        tepsi_kur(&app, &etiketler).map_err(|e| e.to_string())
     } else {
         let _ = app.remove_tray_by_id(TEPSI);
         Ok(())
@@ -174,31 +195,6 @@ fn guncellemeyi_kur(app: AppHandle, kurulum: String, ozetler: String) -> Result<
     guncelle::kur(&app, &kurulum, &ozetler)
 }
 
-/// The sign-in screen gets a small fixed window (only the sign-in card); the app its full one.
-#[tauri::command]
-fn pencere_kipi(pencere: tauri::WebviewWindow, giris: bool) -> Result<(), String> {
-    use tauri::LogicalSize;
-    let hata = |e: tauri::Error| e.to_string();
-    if giris {
-        if pencere.is_maximized().unwrap_or(false) {
-            pencere.unmaximize().map_err(hata)?;
-        }
-        pencere.set_min_size(None::<LogicalSize<f64>>).map_err(hata)?;
-        pencere.set_size(LogicalSize::new(GIRIS_PENCERESI.0, GIRIS_PENCERESI.1)).map_err(hata)?;
-        pencere.set_resizable(false).map_err(hata)?;
-        pencere.set_maximizable(false).map_err(hata)?;
-    } else {
-        pencere.set_resizable(true).map_err(hata)?;
-        pencere.set_maximizable(true).map_err(hata)?;
-        pencere.set_min_size(Some(LogicalSize::new(1000.0, 640.0))).map_err(hata)?;
-        pencere.set_size(LogicalSize::new(1280.0, 820.0)).map_err(hata)?;
-    }
-    pencere.center().map_err(hata)
-}
-
-/// Inner size of the sign-in window (the card fills it).
-const GIRIS_PENCERESI: (f64, f64) = (900.0, 600.0);
-
 #[tauri::command]
 fn pencereyi_goster(app: AppHandle) {
     one_getir(&app);
@@ -229,24 +225,45 @@ fn goster_ve_bildir(app: &AppHandle) {
     let _ = app.emit(GOSTER_OLAYI, ());
 }
 
-fn tepsi_menusu(app: &AppHandle, ac: &str, cik: &str) -> tauri::Result<Menu<tauri::Wry>> {
-    let ac = MenuItem::with_id(app, "ac", ac, true, None::<&str>)?;
-    let cik = MenuItem::with_id(app, "cik", cik, true, None::<&str>)?;
-    Menu::with_items(app, &[&ac, &cik])
+/// The tray menu header: product name and version (`docs/ui-standard.md` §4).
+fn tepsi_basligi(surum: &str) -> String {
+    format!("RVLX Vade {surum}")
 }
 
-fn tepsi_kur(app: &AppHandle, ac: &str, cik: &str) -> tauri::Result<()> {
-    let menu = tepsi_menusu(app, ac, cik)?;
+/// `docs/ui-standard.md` §4: header, open, account, check for updates, separator, quit.
+fn tepsi_menusu(app: &AppHandle, e: &TepsiEtiketleri) -> tauri::Result<Menu<tauri::Wry>> {
+    let baslik = MenuItem::with_id(app, "baslik", tepsi_basligi(&app.package_info().version.to_string()), false, None::<&str>)?;
+    let ac = MenuItem::with_id(app, "ac", e.ac, true, None::<&str>)?;
+    let hesap = MenuItem::with_id(app, "hesap", e.hesap, true, None::<&str>)?;
+    let denetle = MenuItem::with_id(app, "denetle", e.denetle, true, None::<&str>)?;
+    let ayrac = PredefinedMenuItem::separator(app)?;
+    let cik = MenuItem::with_id(app, "cik", e.cik, true, None::<&str>)?;
+    Menu::with_items(app, &[&baslik, &ac, &hesap, &denetle, &ayrac, &cik])
+}
+
+/// Shows the window, then asks the page to open the account card or look for a release.
+fn tepsiden_iste(app: &AppHandle, istek: &str) {
+    goster_ve_bildir(app);
+    let _ = app.emit(TEPSI_OLAYI, istek);
+}
+
+fn tepsi_kur(app: &AppHandle, etiketler: &TepsiEtiketleri) -> tauri::Result<()> {
+    let menu = tepsi_menusu(app, etiketler)?;
     if let Some(tepsi) = app.tray_by_id(TEPSI) {
         // Already there: only the labels may have changed (language).
         return tepsi.set_menu(Some(menu));
     }
-    let mut kurucu = TrayIconBuilder::with_id(TEPSI)
+    // Tray only: the product icon with a small ARVELX mark in the corner, so the ARVELX apps
+    // can be told apart in the tray. The window and taskbar keep the plain icon.
+    TrayIconBuilder::with_id(TEPSI)
+        .icon(tauri::include_image!("icons/tepsi.png"))
         .tooltip("RVLX Vade")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, olay| match olay.id.as_ref() {
             "ac" => goster_ve_bildir(app),
+            "hesap" => tepsiden_iste(app, "hesap"),
+            "denetle" => tepsiden_iste(app, "denetle"),
             "cik" => app.exit(0),
             _ => {}
         })
@@ -254,11 +271,8 @@ fn tepsi_kur(app: &AppHandle, ac: &str, cik: &str) -> tauri::Result<()> {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = olay {
                 goster_ve_bildir(tepsi.app_handle());
             }
-        });
-    if let Some(ikon) = app.default_window_icon() {
-        kurucu = kurucu.icon(ikon.clone());
-    }
-    kurucu.build(app)?;
+        })
+        .build(app)?;
     Ok(())
 }
 
@@ -289,7 +303,6 @@ pub fn run() {
             hesap_web_bekle,
             hesap_web_iptal,
             guncellemeyi_kur,
-            pencere_kipi,
             baslatma_modu,
             veri_oku,
             veri_yaz,
@@ -338,4 +351,12 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("RVLX Vade başlatılamadı");
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn tray_header_names_the_product_and_version() {
+        assert_eq!(super::tepsi_basligi("1.0.6"), "RVLX Vade 1.0.6");
+    }
 }

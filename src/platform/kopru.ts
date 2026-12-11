@@ -125,19 +125,32 @@ export async function bildirimGoster(baslik: string, metin: string): Promise<boo
   return invoke<boolean>("bildirim_goster", { baslik, metin });
 }
 
+/** The tray menu's labels (the page's language; `docs/ui-standard.md` §4). */
+export interface TepsiEtiketleri {
+  ac: string;
+  hesap: string;
+  denetle: string;
+  cik: string;
+}
+
 /** Background mode: a tray icon, and closing the window only hides it. */
-export async function arkaPlanAyarla(acik: boolean, etiketler: { ac: string; cik: string }): Promise<void> {
-  if (TAURI) await invoke("arka_plan_ayarla", { acik, ac: etiketler.ac, cik: etiketler.cik });
+export async function arkaPlanAyarla(acik: boolean, etiketler: TepsiEtiketleri): Promise<void> {
+  if (TAURI) await invoke("arka_plan_ayarla", { acik, ...etiketler });
+}
+
+/** What the tray menu asked for after it showed the window. */
+export type TepsiIstegi = "hesap" | "denetle";
+
+export async function tepsiDinle(geri: (istek: TepsiIstegi) => void): Promise<() => void> {
+  if (!TAURI) return () => undefined;
+  return listen<string>("vade://tepsi", (o) => {
+    if (o.payload === "hesap" || o.payload === "denetle") geri(o.payload);
+  });
 }
 
 /** Paints the Windows title bar in the app's top-bar colour (Windows 11; dark or light glyphs). */
 export async function baslikCubugu(renk: [number, number, number], koyu: boolean): Promise<void> {
   if (TAURI) await invoke("baslik_cubugu", { kirmizi: renk[0], yesil: renk[1], mavi: renk[2], koyu });
-}
-
-/** Small fixed window for the sign-in card (`true`), the full app window (`false`). */
-export async function pencereKipi(giris: boolean): Promise<void> {
-  if (TAURI) await invoke("pencere_kipi", { giris });
 }
 
 export async function pencereyiGoster(): Promise<void> {

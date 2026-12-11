@@ -1,11 +1,12 @@
 /** Settings: account, language and theme, currency rates, reminders, data and backups, about. */
 
-import { CalendarPlus, Download, FileSpreadsheet, FolderOpen, Globe, History, LogOut, RefreshCw, Sparkles, Trash2, Upload, UserRound } from "lucide-react";
+import { CalendarPlus, Download, FileSpreadsheet, FolderOpen, Globe, History, LogOut, RefreshCw, Sparkles, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { ornekVeriEkle, ornekVeriTemizle } from "../cekirdek/ornekVeri";
 import { veriOku, veriYaz, VeriHatasi } from "../cekirdek/sema";
 import { PARA_BIRIMLERI, type Ayarlar as AyarTipi, type Dil, type ParaBirimi, type Tema, type Veri } from "../cekirdek/tipler";
 import { ARVELX_SITE, HESAP_ADRESLERI } from "../arvelx";
+import { Avatar } from "../arayuz/Avatar";
 import { gecmisCsv, gecmisXlsx, odemelerCsv, odemelerXlsx, takvimIcs } from "../arayuz/disaAktarim";
 import { Anahtar, OnayKutusu, Segment } from "../arayuz/ortak";
 import { AyarlarProfilBolumu } from "../arayuz/ProfilSecici";
@@ -140,9 +141,7 @@ export function Ayarlar() {
         <section className="panel ayar-bolum">
           <h2>{t("ayar.hesap")}</h2>
           <div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
-            <span className="avatar" style={{ width: 44, height: 44, background: "var(--vurgu-zayif)", color: "var(--vurgu)", display: "grid", placeItems: "center", borderRadius: 12 }}>
-              <UserRound />
-            </span>
+            <Avatar hesap={hesap} boyut={44} className="halkali" />
             <div style={{ minWidth: 0 }}>
               <strong>{hesap.adSoyad ?? hesap.eposta ?? "ARVELX"}</strong>
               {hesap.adSoyad && hesap.eposta && <div className="soluk">{hesap.eposta}</div>}

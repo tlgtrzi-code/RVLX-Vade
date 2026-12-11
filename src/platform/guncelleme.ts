@@ -19,6 +19,8 @@ export interface YeniSurum {
   kurulum: string | null;
   ozetler: string | null;
   zorunlu: boolean;
+  /** The first lines of the release's "what is new" list, for the forced-update card. */
+  notlar: string[];
 }
 
 /** "rvlx-vade-v1.2.0" / "v1.2.0" / "1.2.0" → [1, 2, 0]; null when it is not a version. */
@@ -42,6 +44,39 @@ export function zorunluMu(metin: string, simdiki: string): boolean {
   if (/zorunlu\s+g[üu]ncelleme\s*:\s*evet/i.test(metin)) return true;
   const m = /en\s+d[üu][şs][üu]k\s+s[üu]r[üu]m\s*:\s*v?(\d+\.\d+\.\d+)/i.exec(metin);
   return m ? dahaYeni(m[1]!, simdiki) : false;
+}
+
+/** How many "Yenilikler" lines the forced-update card shows. */
+export const NOT_SATIRI = 4;
+
+/**
+ * The first bullet lines of a release text, as plain text: a bold lead ("**Telegram:** …")
+ * gives its title, otherwise the line itself (links and emphasis removed, leading emoji
+ * dropped, long lines cut). Stops at the folded "Önceki sürümlerde gelenler" section and skips
+ * the forced-update marker lines.
+ */
+export function notSatirlari(metin: string, adet = NOT_SATIRI): string[] {
+  const sonuc: string[] = [];
+  for (const ham of metin.split(/\r?\n/)) {
+    const satir = ham.trim();
+    if (/^#+\s/.test(satir) && /önceki\s+sürümlerde/i.test(satir)) break;
+    const madde = /^[-*•]\s+(.*)$/.exec(satir);
+    if (!madde) continue;
+    let yazi = madde[1]!;
+    if (/zorunlu\s+g[üu]ncelleme\s*:|en\s+d[üu][şs][üu]k\s+s[üu]r[üu]m\s*:/i.test(yazi)) continue;
+    const baslik = /^[^\p{L}\p{N}*]*\*\*(.+?)\*\*/u.exec(yazi);
+    yazi = baslik ? baslik[1]!.replace(/[:：]\s*$/, "") : yazi;
+    yazi = yazi
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/[*_`]+/g, "")
+      .replace(/<[^>]*>/g, "")
+      .replace(/^[^\p{L}\p{N}]+/u, "")
+      .trim();
+    if (!yazi) continue;
+    sonuc.push(yazi.length > 90 ? `${yazi.slice(0, 89).trimEnd()}…` : yazi);
+    if (sonuc.length >= adet) break;
+  }
+  return sonuc;
 }
 
 interface Varlik {
@@ -73,6 +108,7 @@ export function surumOku(veri: unknown, simdiki: string): YeniSurum | null {
     kurulum: varlikAdresi(varliklar, (ad) => ad === `RVLX-Vade-Setup-${surum}.exe`),
     ozetler: varlikAdresi(varliklar, (ad) => ad === "SHA256SUMS.txt"),
     zorunlu: zorunluMu(typeof v.body === "string" ? v.body : "", simdiki),
+    notlar: notSatirlari(typeof v.body === "string" ? v.body : ""),
   };
 }
 

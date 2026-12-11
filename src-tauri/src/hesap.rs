@@ -82,12 +82,51 @@ fn metin(v: &Value, anahtar: &str) -> Option<String> {
     v.get(anahtar).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
 }
 
-/// A session answer → the account and its refresh token.
+/// An avatar number 1–20 (`docs/contracts.md` §10); anything else is no avatar.
+fn avatar_no(v: Option<&Value>) -> Option<u8> {
+    v.and_then(Value::as_u64).filter(|a| (1..=20).contains(a)).map(|a| a as u8)
+}
+
+/// base64url without padding → bytes (the JWT payload); None on any other character.
+fn base64url_coz(metin: &str) -> Option<Vec<u8>> {
+    let mut cikti = Vec::with_capacity(metin.len() * 3 / 4);
+    let (mut tampon, mut bit) = (0u32, 0u32);
+    for c in metin.bytes() {
+        let deger = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'-' => 62,
+            b'_' => 63,
+            b'=' => continue,
+            _ => return None,
+        };
+        tampon = (tampon << 6) | u32::from(deger);
+        bit += 6;
+        if bit >= 8 {
+            bit -= 8;
+            cikti.push((tampon >> bit) as u8);
+            tampon &= (1 << bit) - 1;
+        }
+    }
+    Some(cikti)
+}
+
+/// The `avatar` claim of the access token. Only shown, never trusted for anything: the token
+/// is not verified here (the app calls no account API with it and never stores it).
+fn jeton_avatari(erisim: &str) -> Option<u8> {
+    let govde = erisim.split('.').nth(1)?;
+    let v: Value = serde_json::from_slice(&base64url_coz(govde)?).ok()?;
+    avatar_no(v.get("avatar"))
+}
+
+/// A session answer → the account and its refresh token. The avatar comes from the answer,
+/// else from the access token's claim.
 fn oturum(v: &Value) -> Option<Saklanan> {
     let uid = metin(v, "uid")?;
     let yenileme = metin(v, "yenilemeJetonu")?;
-    metin(v, "erisimJetonu")?;
-    let avatar = v.get("avatar").and_then(Value::as_u64).filter(|a| (1..=20).contains(a)).map(|a| a as u8);
+    let erisim = metin(v, "erisimJetonu")?;
+    let avatar = avatar_no(v.get("avatar")).or_else(|| jeton_avatari(&erisim));
     Some(Saklanan { hesap: Hesap { uid, eposta: metin(v, "eposta"), ad_soyad: metin(v, "adSoyad"), avatar }, yenileme })
 }
 
@@ -100,7 +139,7 @@ fn hata_kodu(durum: u16, v: &Value) -> String {
         return "BAGLANTI".into();
     }
     match v.get("hata").and_then(Value::as_str) {
-        Some(k @ ("GIRIS_BASARISIZ" | "HESAP_DEVRE_DISI" | "HIZ_SINIRI_ASILDI" | "CIHAZ_REDDEDILDI" | "KOD_GECERSIZ" | "GECERSIZ_ISTEK")) => k.into(),
+        Some(k @ ("GIRIS_BASARISIZ" | "HESAP_DEVRE_DISI" | "HIZ_SINIRI_ASILDI" | "CIHAZ_REDDEDILDI" | "KOD_GECERSIZ" | "GECERSIZ_ISTEK" | "YENILEME_GECERSIZ")) => k.into(),
         _ => "BEKLENMEDIK".into(),
     }
 }
@@ -131,26 +170,40 @@ pub fn giris(app: &AppHandle, eposta: &str, sifre: &str) -> Result<Hesap, String
 
 /// Keeps the session alive (the refresh token rotates; LM ends it after 90 idle days) and
 /// notices a session that was ended or an account that was disabled.
-/// `Ok(None)`: signed out for good. No answer or "try later": the saved account stays.
+/// `Ok(None)`: signed out for good. Anything but LM's verdict (`yenileme_sonu`): the saved account stays.
 pub fn yenile(app: &AppHandle) -> Result<Option<Hesap>, String> {
     let Some(s) = oku(app) else { return Ok(None) };
     match kimlik("/v1/kimlik/yenile", json!({ "yenilemeJetonu": s.yenileme })) {
         Ok(v) => match oturum(&v) {
-            Some(yeni) => {
+            Some(mut yeni) => {
+                // An answer without an avatar keeps the stored one (shown offline too).
+                if yeni.hesap.avatar.is_none() && yeni.hesap.uid == s.hesap.uid {
+                    yeni.hesap.avatar = s.hesap.avatar;
+                }
                 yaz(app, &yeni)?;
                 Ok(Some(yeni.hesap))
             }
             None => Ok(Some(s.hesap)),
         },
-        Err(k) if k == "BAGLANTI" || k == "HIZ_SINIRI_ASILDI" => Ok(Some(s.hesap)),
-        Err(k) if k == "HESAP_DEVRE_DISI" => {
-            sil(app);
-            Err(k)
-        }
-        Err(_) => {
-            sil(app);
-            Err("OTURUM_BITTI".into())
-        }
+        Err(k) => match yenileme_sonu(&k) {
+            None => Ok(Some(s.hesap)),
+            Some(kod) => {
+                sil(app);
+                Err(kod.into())
+            }
+        },
+    }
+}
+
+/// What a failed refresh means for the saved session: `Some(code)` signs out with that code.
+/// Only the License Manager's own verdict does (`YENILEME_GECERSIZ`: the token is unknown,
+/// revoked, idle-expired or was replaced; a disabled account). No answer, a rate limit, a
+/// Cloudflare or proxy page, or a 404 while the service moves keeps the saved account.
+fn yenileme_sonu(kod: &str) -> Option<&'static str> {
+    match kod {
+        "YENILEME_GECERSIZ" => Some("OTURUM_BITTI"),
+        "HESAP_DEVRE_DISI" => Some("HESAP_DEVRE_DISI"),
+        _ => None,
     }
 }
 
@@ -298,8 +351,8 @@ pub(crate) mod dpapi {
 
 #[cfg(test)]
 mod tests {
-    use super::{dpapi, hata_kodu, oturum};
-    use serde_json::json;
+    use super::{base64url_coz, dpapi, hata_kodu, oturum, yenileme_sonu};
+    use serde_json::{json, Value};
 
     #[test]
     fn reads_a_session_answer() {
@@ -312,6 +365,30 @@ mod tests {
         assert_eq!(s.hesap.ad_soyad, None);
         assert_eq!(s.hesap.avatar, Some(7));
         assert!(oturum(&json!({ "uid": "u1", "yenilemeJetonu": "r" })).is_none());
+        // Out of range: no avatar (the page shows the initials).
+        let s = oturum(&json!({ "erisimJetonu": "a", "yenilemeJetonu": "r", "uid": "u1", "avatar": 21 })).unwrap();
+        assert_eq!(s.hesap.avatar, None);
+    }
+
+    #[test]
+    fn takes_the_avatar_from_the_access_token_when_the_answer_has_none() {
+        // Payload {"sub":"u1","avatar":12} as base64url without padding.
+        let jeton = "eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJ1MSIsImF2YXRhciI6MTJ9.imza";
+        let s = oturum(&json!({ "erisimJetonu": jeton, "yenilemeJetonu": "r", "uid": "u1" })).unwrap();
+        assert_eq!(s.hesap.avatar, Some(12));
+        // The answer's own number wins.
+        let s = oturum(&json!({ "erisimJetonu": jeton, "yenilemeJetonu": "r", "uid": "u1", "avatar": 3 })).unwrap();
+        assert_eq!(s.hesap.avatar, Some(3));
+        // Not a JWT: no avatar, still a session.
+        let s = oturum(&json!({ "erisimJetonu": "opak", "yenilemeJetonu": "r", "uid": "u1" })).unwrap();
+        assert_eq!(s.hesap.avatar, None);
+    }
+
+    #[test]
+    fn decodes_base64url() {
+        assert_eq!(base64url_coz("eyJhIjoxfQ").unwrap(), br#"{"a":1}"#);
+        assert_eq!(base64url_coz("-_8").unwrap(), vec![0xfb, 0xff]);
+        assert!(base64url_coz("a+b").is_none());
     }
 
     #[test]
@@ -320,6 +397,20 @@ mod tests {
         assert_eq!(hata_kodu(429, &json!({})), "HIZ_SINIRI_ASILDI");
         assert_eq!(hata_kodu(503, &json!({})), "BAGLANTI");
         assert_eq!(hata_kodu(401, &json!({ "hata": "<script>" })), "BEKLENMEDIK");
+    }
+
+    #[test]
+    fn only_the_license_managers_verdict_ends_a_saved_session() {
+        let sonu = |durum: u16, govde: Value| yenileme_sonu(&hata_kodu(durum, &govde));
+        // LM: the refresh token is unknown, revoked, idle-expired or was replaced.
+        assert_eq!(sonu(401, json!({ "hata": "YENILEME_GECERSIZ" })), Some("OTURUM_BITTI"));
+        assert_eq!(sonu(403, json!({ "hata": "HESAP_DEVRE_DISI" })), Some("HESAP_DEVRE_DISI"));
+        // Not a verdict: a Cloudflare challenge or proxy page, a 404 while the service moves.
+        assert_eq!(sonu(403, Value::Null), None);
+        assert_eq!(sonu(404, Value::Null), None);
+        assert_eq!(sonu(400, json!({ "hata": "<script>" })), None);
+        assert_eq!(sonu(429, json!({})), None);
+        assert_eq!(sonu(503, json!({})), None);
     }
 
     /// Goes online: `cargo test -- --ignored canli`. A made-up address must get the one

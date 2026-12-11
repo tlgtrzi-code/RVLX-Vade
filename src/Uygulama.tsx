@@ -7,22 +7,27 @@
  *   notification (at most once a day), then exits — or stays in the tray when background
  *   mode is on. If the user opens the app meanwhile, the window simply appears.
  *
- * Gates on the window (normal mode only): a required update replaces everything; without a
- * saved ARVELX session the sign-in screen comes first (no licence — every account is free).
+ * Gates on the window (normal mode only): a required update covers everything; without a
+ * saved ARVELX session the sign-in card comes first (no licence — every account is free). Both
+ * are ARVELX family cards over the dimmed, inert app (`docs/ui-standard.md`); the avatar in the
+ * top bar opens the account card.
  */
 
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { onayBekleyenler } from "./cekirdek/donemler";
 import { bildirimGerekli } from "./cekirdek/hatirlatma";
+import type { Gun } from "./cekirdek/tarih";
 import type { Kayit } from "./cekirdek/tipler";
 import { bildirimMetni } from "./arayuz/bildirimMetni";
 import { Kenar, type Sayfa } from "./arayuz/Kenar";
+import { Avatar } from "./arayuz/Avatar";
 import { Bildirimler } from "./arayuz/ortak";
 import { useDepo } from "./durum/Depo";
 import { HesapBaglam } from "./durum/hesap";
 import { Giris } from "./pencereler/Giris";
 import { GuncellemePenceresi, ZorunluGuncelleme } from "./pencereler/Guncelleme";
+import { HesapKarti } from "./pencereler/HesapKarti";
 import { KayitDetay } from "./pencereler/KayitDetay";
 import { KayitFormu } from "./pencereler/KayitFormu";
 import { OnayPenceresi } from "./pencereler/OnayPenceresi";
@@ -36,13 +41,14 @@ import {
   hesapCikis,
   hesapHatasi,
   hesapYenile,
-  pencereKipi,
   otomatikBaslatmaAyarla,
   pencereyiGoster,
+  tepsiDinle,
   uygulamadanCik,
   type BaslatmaModu,
   type Hesap,
   type HesapHatasi,
+  type TepsiEtiketleri,
 } from "./platform/kopru";
 import { surumSorgula, yeniSurumDenetle, type YeniSurum } from "./platform/guncelleme";
 import { Ayarlar } from "./sayfalar/Ayarlar";
@@ -82,12 +88,19 @@ export function Uygulama({
   const [guncellemeAcik, setGuncellemeAcik] = useState(false);
   const [hesap, setHesap] = useState<Hesap | null>(baslangicHesap);
   const [girisHatasi, setGirisHatasi] = useState<HesapHatasi | null>(null);
+  const [hesapAcik, setHesapAcik] = useState(false);
+  const hesapRef = useRef(hesap);
+  hesapRef.current = hesap;
   const veriRef = useRef(veri);
   veriRef.current = veri;
   const modRef = useRef(mod);
   modRef.current = mod;
 
   const bekleyen = useMemo(() => onayBekleyenler(veri, bugun).length, [veri, bugun]);
+  const tepsiEtiketleri: TepsiEtiketleri = useMemo(
+    () => ({ ac: t("tepsi.ac"), hesap: t("tepsi.hesap"), denetle: t("tepsi.denetle"), cik: t("tepsi.cik") }),
+    [t],
+  );
 
   // Close record-specific dialogs when switching to another profile.
   useEffect(() => {
@@ -96,17 +109,32 @@ export function Uygulama({
     setOnayAcik(false);
   }, [veri.aktifProfilId]);
 
+  /** Today's Telegram message while Telegram could not be reached; each background check retries it. */
+  const telegramBekleyen = useRef<{ gun: Gun; metin: string } | null>(null);
+
   /** Shows today's reminder once and records it; returns when it is saved. */
   async function hatirlat(): Promise<void> {
+    const bekleyen = telegramBekleyen.current;
+    if (bekleyen?.gun === bugun) {
+      if ((await telegramGonder(bekleyen.metin)) !== "baglanti") telegramBekleyen.current = null;
+    } else {
+      telegramBekleyen.current = null;
+    }
     const v = veriRef.current;
     const h = bildirimGerekli(v, bugun);
     if (!h) return;
     const { baslik, metin } = bildirimMetni(h, t);
-    await Promise.all([bildirimGoster(baslik, metin), telegramGonder(`${baslik}\n${metin}`)]);
+    const mesaj = `${baslik}\n${metin}`;
+    const [, telegram] = await Promise.all([bildirimGoster(baslik, metin), telegramGonder(mesaj)]);
+    telegramBekleyen.current = telegram === "baglanti" ? { gun: bugun, metin: mesaj } : null;
     const sonra = { ...v, meta: { ...v.meta, sonBildirimGunu: bugun } };
     degistir(() => sonra);
     await hemenKaydet(sonra);
   }
+
+  /** The latest `hatirlat`: the background timer outlives renders and must see today's date. */
+  const hatirlatRef = useRef(hatirlat);
+  hatirlatRef.current = hatirlat;
 
   // Start-up.
   useEffect(() => {
@@ -119,7 +147,7 @@ export function Uygulama({
         }
         await hatirlat();
         if (veriRef.current.ayarlar.arkaPlan) {
-          await arkaPlanAyarla(true, { ac: t("tepsi.ac"), cik: t("tepsi.cik") });
+          await arkaPlanAyarla(true, tepsiEtiketleri);
         } else if (modRef.current === "kontrol") {
           await uygulamadanCik();
         }
@@ -130,15 +158,6 @@ export function Uygulama({
     // Start-up only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // The sign-in screen lives in a small fixed window; the app gets its full window back after.
-  const girisKipi = mod === "normal" && !hesap && !yeniSurum?.zorunlu;
-  const oncekiKip = useRef(false);
-  useEffect(() => {
-    if (girisKipi === oncekiKip.current) return;
-    oncekiKip.current = girisKipi;
-    void pencereKipi(girisKipi).catch(() => undefined);
-  }, [girisKipi]);
 
   // Windows title bar in the theme's colour; the window is shown only after the first paint.
   const ilkBoyama = useRef(true);
@@ -181,12 +200,12 @@ export function Uygulama({
   // Background (tray) mode and its periodic reminder.
   useEffect(() => {
     if (mod === "kontrol" && !veri.ayarlar.arkaPlan) return;
-    void arkaPlanAyarla(veri.ayarlar.arkaPlan, { ac: t("tepsi.ac"), cik: t("tepsi.cik") }).catch(() => undefined);
+    void arkaPlanAyarla(veri.ayarlar.arkaPlan, tepsiEtiketleri).catch(() => undefined);
     if (!veri.ayarlar.arkaPlan) return;
-    const id = window.setInterval(() => void hatirlat(), ARKA_PLAN_KONTROL_MS);
+    const id = window.setInterval(() => void hatirlatRef.current(), ARKA_PLAN_KONTROL_MS);
     return () => window.clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mod, veri.ayarlar.arkaPlan, t]);
+  }, [mod, veri.ayarlar.arkaPlan, tepsiEtiketleri]);
 
   // Update check: at every start the user sees and every few hours while running. Always on,
   // because a required update must be noticed; the setting only hides optional ones.
@@ -199,8 +218,13 @@ export function Uygulama({
   }, [mod]);
 
   // Keep the ARVELX session alive and notice one that was ended elsewhere. Offline keeps it.
+  // Only once the window is in use: the hidden sign-in check may quit at any moment, and a
+  // refresh cut off after the License Manager rotated the token would leave the replaced token
+  // on disk — presenting it again ends the session.
+  const yenilendi = useRef(false);
   useEffect(() => {
-    if (!baslangicHesap) return;
+    if (mod !== "normal" || yenilendi.current || !baslangicHesap) return;
+    yenilendi.current = true;
     void hesapYenile()
       .then((h) => {
         if (!h) setGirisHatasi("OTURUM_BITTI");
@@ -210,9 +234,37 @@ export function Uygulama({
         setGirisHatasi(hesapHatasi(e));
         setHesap(null);
       });
-    // Once per start.
+    // Once per start, when the window is first in use.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mod]);
+
+  /** "Denetle" in the sidebar and "Güncellemeleri denetle" in the tray: look for a release now. */
+  async function simdiDenetle(): Promise<void> {
+    const s = await surumSorgula(__SURUM__);
+    if (s.durum === "yeni") {
+      setYeniSurum(s.surum);
+      if (veriRef.current.ayarlar.guncellemeDenetle || s.surum.zorunlu) setGuncellemeAcik(true);
+    } else bildir(s.durum === "guncel" ? t("surum.guncelBildirim") : t("surum.hata"), s.durum === "hata" ? "hata" : undefined);
+  }
+  const denetleRef = useRef(simdiDenetle);
+  denetleRef.current = simdiDenetle;
+
+  // The tray menu's "Hesap" and "Güncellemeleri denetle" (the shell already showed the window).
+  useEffect(() => {
+    let birak: (() => void) | undefined;
+    void tepsiDinle((istek) => {
+      // The account card has nobody to show while signed out (the sign-in card is up then).
+      if (istek === "hesap") setHesapAcik(hesapRef.current !== null);
+      else void denetleRef.current();
+    }).then((f) => (birak = f));
+    return () => birak?.();
   }, []);
+
+  // The session ended behind an open account card: it goes, and must not come back by itself
+  // after the next sign-in.
+  useEffect(() => {
+    if (!hesap) setHesapAcik(false);
+  }, [hesap]);
 
   const girdi = useCallback((h: Hesap) => {
     setGirisHatasi(null);
@@ -220,22 +272,19 @@ export function Uygulama({
   }, []);
   const cikisYap = useCallback(async () => {
     await hesapCikis();
+    setHesapAcik(false);
     setGirisHatasi(null);
     setHesap(null);
   }, []);
   const hesapDegeri = useMemo(() => ({ hesap, cikisYap }), [hesap, cikisYap]);
 
-  if (mod === "normal" && yeniSurum?.zorunlu) {
-    return <ZorunluGuncelleme surum={yeniSurum} />;
-  }
-  if (mod === "normal" && !hesap) {
-    return (
-      <>
-        <Giris girdi={girdi} ilkHata={girisHatasi} />
-        <Bildirimler />
-      </>
-    );
-  }
+  // A family card over the dimmed app: the required update first, then the sign-in.
+  const kapi =
+    mod === "normal" && yeniSurum?.zorunlu ? (
+      <ZorunluGuncelleme surum={yeniSurum} />
+    ) : mod === "normal" && !hesap ? (
+      <Giris girdi={girdi} ilkHata={girisHatasi} />
+    ) : null;
 
   const kayitAc = (id: string) => setDetayId(id);
   const yeniAc = () => setForm({});
@@ -243,7 +292,7 @@ export function Uygulama({
 
   return (
     <HesapBaglam.Provider value={hesapDegeri}>
-    <div className="uygulama">
+    <div className="uygulama" inert={kapi ? true : undefined}>
       <Kenar
         sayfa={sayfa}
         sec={setSayfa}
@@ -251,13 +300,7 @@ export function Uygulama({
         urunlerAc={() => setUrunlerAcik(true)}
         yeniSurum={yeniSurum && veri.ayarlar.guncellemeDenetle ? yeniSurum.surum : null}
         guncelle={() => setGuncellemeAcik(true)}
-        denetle={async () => {
-          const s = await surumSorgula(__SURUM__);
-          if (s.durum === "yeni") {
-            setYeniSurum(s.surum);
-            if (veri.ayarlar.guncellemeDenetle || s.surum.zorunlu) setGuncellemeAcik(true);
-          } else bildir(s.durum === "guncel" ? t("surum.guncelBildirim") : t("surum.hata"), s.durum === "hata" ? "hata" : undefined);
-        }}
+        denetle={simdiDenetle}
       />
       <main className="ana">
         <header className="ust-bar">
@@ -267,6 +310,11 @@ export function Uygulama({
               <Plus />
               {t("eylem.yeni")}
             </button>
+            {hesap && (
+              <button type="button" className="ust-avatar" onClick={() => setHesapAcik(true)} aria-label={t("hesapKarti.ac")} title={t("hesapKarti.ac")}>
+                <Avatar hesap={hesap} boyut={32} className="halkali" />
+              </button>
+            )}
           </div>
         </header>
         <div className="icerik" key={sayfa}>
@@ -279,29 +327,33 @@ export function Uygulama({
           </div>
         </div>
       </main>
-
-      {detayId && (
-        <KayitDetay
-          kayitId={detayId}
-          kapat={() => setDetayId(null)}
-          duzenle={() => {
-            const k = veri.kayitlar.find((x) => x.id === detayId);
-            setDetayId(null);
-            if (k) setForm({ mevcut: k });
-          }}
-          onayAc={() => {
-            setDetayId(null);
-            setOnayAcik(true);
-          }}
-        />
-      )}
-      {form && <KayitFormu mevcut={form.mevcut} kapat={() => setForm(null)} />}
-      {onayAcik && <OnayPenceresi kapat={() => setOnayAcik(false)} />}
-      {urunlerAcik && <ArvelxUrunleri kapat={() => setUrunlerAcik(false)} />}
-      {!veri.meta.ilkKurulumBitti && mod === "normal" && <IlkKurulum bitti={(yeniEkle) => yeniEkle && setForm({})} />}
-      {guncellemeAcik && yeniSurum && <GuncellemePenceresi surum={yeniSurum} kapat={() => setGuncellemeAcik(false)} />}
-      <Bildirimler />
     </div>
+      {kapi ?? (
+        <>
+          {detayId && (
+            <KayitDetay
+              kayitId={detayId}
+              kapat={() => setDetayId(null)}
+              duzenle={() => {
+                const k = veri.kayitlar.find((x) => x.id === detayId);
+                setDetayId(null);
+                if (k) setForm({ mevcut: k });
+              }}
+              onayAc={() => {
+                setDetayId(null);
+                setOnayAcik(true);
+              }}
+            />
+          )}
+          {form && <KayitFormu mevcut={form.mevcut} kapat={() => setForm(null)} />}
+          {onayAcik && <OnayPenceresi kapat={() => setOnayAcik(false)} />}
+          {urunlerAcik && <ArvelxUrunleri kapat={() => setUrunlerAcik(false)} />}
+          {!veri.meta.ilkKurulumBitti && mod === "normal" && <IlkKurulum bitti={(yeniEkle) => yeniEkle && setForm({})} />}
+          {guncellemeAcik && yeniSurum && <GuncellemePenceresi surum={yeniSurum} kapat={() => setGuncellemeAcik(false)} />}
+          {hesapAcik && hesap && <HesapKarti hesap={hesap} kapat={() => setHesapAcik(false)} cikisYap={cikisYap} />}
+        </>
+      )}
+      <Bildirimler />
     </HesapBaglam.Provider>
   );
 }

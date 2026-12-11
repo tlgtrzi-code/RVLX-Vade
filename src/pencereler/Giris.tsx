@@ -1,16 +1,17 @@
 /**
  * Sign-in with an ARVELX account (no licence: every account uses RVLX Vade free and without
- * limits). Shown at start when this PC has no saved session. Email + password, or
+ * limits). Shown at start when this PC has no saved session, as the family sign-in card over
+ * the dimmed app (`docs/ui-standard.md` §1). Email + password, or
  * "Web sitesi ile giriş" for accounts opened with Google / Facebook (device code, approved on
  * arvelx.com). Sign-up and password reset happen on the website.
  */
 
-import { BellRing, CalendarCheck2, Globe, ListChecks, LogIn } from "lucide-react";
+import { Globe } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { HESAP_ADRESLERI } from "../arvelx";
+import { AileMarka, AilePerdesi, DisBaglanti } from "../arayuz/AileKarti";
 import { useDepo } from "../durum/Depo";
 import {
-  baglantiAc,
   hesapGiris,
   hesapHatasi,
   hesapWebBaslat,
@@ -97,113 +98,83 @@ export function Giris({ girdi, ilkHata }: { girdi: (h: Hesap) => void; ilkHata?:
   }
 
   return (
-    <div className="tam-ekran yalin">
-      <div className="giris-kutu" role="dialog" aria-modal="true" aria-labelledby="giris-baslik">
-        <div className="giris-tanitim">
-          <img src="/logo.png" alt="" />
+    <AilePerdesi tur="giris" etiket="giris-baslik">
+      <AileMarka />
+      {web ? (
+        <div className="aile-govde aile-form">
           <div>
-            <h1>RVLX Vade</h1>
-            <p className="soluk" style={{ margin: "4px 0 0" }}>
-              {t("uygulama.slogan")}
-            </p>
-          </div>
-          <ul>
-            <li>
-              <ListChecks />
-              {t("giris.ozellik1")}
-            </li>
-            <li>
-              <CalendarCheck2 />
-              {t("giris.ozellik2")}
-            </li>
-            <li>
-              <BellRing />
-              {t("giris.ozellik3")}
-            </li>
-          </ul>
-          <p className="soluk" style={{ margin: "auto 0 0", fontSize: 12.5 }}>
-            {t("giris.alt")}
-          </p>
-        </div>
-
-        {web ? (
-          <div className="giris-form">
             <h2 id="giris-baslik">{t("giris.webBaslik")}</h2>
-            <p>{t("giris.webMetin")}</p>
-            <div className="web-kod" aria-live="polite">
-              {web.kullaniciKodu}
-            </div>
-            <p style={{ textAlign: "center" }}>{t("giris.webBekleniyor")}</p>
-            <button className="dugme" onClick={() => void webBaslat()} disabled={bekliyor}>
-              <Globe />
-              {t("giris.webTekrar")}
-            </button>
-            <button className="dugme" onClick={webIptal}>
-              {t("eylem.vazgec")}
-            </button>
+            <p className="aile-alt-satir">{t("giris.webMetin")}</p>
           </div>
-        ) : (
-          <form className="giris-form" onSubmit={(e) => void gonder(e)}>
-            <h2 id="giris-baslik">{t("giris.baslik")}</h2>
-            {hata && (
-              <div className="hata-kutu" role="alert">
-                {t(`hesapHata.${hata}`)}
-              </div>
-            )}
-            <div className="alan">
-              <label htmlFor="g-eposta">{t("giris.eposta")}</label>
-              <input
-                id="g-eposta"
-                className="girdi"
-                type="email"
-                autoComplete="username"
-                value={eposta}
-                onChange={(e) => setEposta(e.target.value)}
-                maxLength={320}
-                required
-                data-ilk-odak
-                autoFocus
-              />
+          <div className="web-kod" aria-live="polite">
+            {web.kullaniciKodu}
+          </div>
+          <p className="aile-alt-satir" style={{ textAlign: "center" }}>
+            {t("giris.webBekleniyor")}
+          </p>
+          <button type="button" className="aile-dugme ikincil" onClick={() => void webBaslat()} disabled={bekliyor}>
+            <Globe aria-hidden />
+            {t("giris.webTekrar")}
+          </button>
+          <button type="button" className="aile-dugme ikincil" onClick={webIptal}>
+            {t("eylem.vazgec")}
+          </button>
+        </div>
+      ) : (
+        <form className="aile-govde aile-form" onSubmit={(e) => void gonder(e)}>
+          <div>
+            <h2 id="giris-baslik">{t("giris.kartBaslik")}</h2>
+            <p className="aile-alt-satir">{t("giris.kartAlt")}</p>
+          </div>
+          {hata && (
+            <div className="aile-hata" role="alert">
+              {t(`hesapHata.${hata}`)}
             </div>
-            <div className="alan">
-              <label htmlFor="g-sifre">{t("giris.sifre")}</label>
-              <input
-                id="g-sifre"
-                className="girdi"
-                type="password"
-                autoComplete="current-password"
-                value={sifre}
-                onChange={(e) => setSifre(e.target.value)}
-                maxLength={128}
-                required
-              />
-            </div>
-            <button className="dugme birincil" type="submit" disabled={bekliyor || !eposta.trim() || !sifre}>
-              <LogIn />
-              {bekliyor ? t("giris.giriliyor") : t("giris.giris")}
-            </button>
-            <div className="giris-ayrac">{t("giris.veya")}</div>
-            <button className="dugme" type="button" onClick={() => void webBaslat()} disabled={bekliyor} title={t("giris.webAlt")}>
-              <Globe />
-              {t("giris.web")}
-            </button>
-            <span className="soluk" style={{ fontSize: 12, textAlign: "center", marginTop: -6 }}>
-              {t("giris.webAlt")}
-            </span>
-            <div className="giris-alt">
-              <span>
-                {t("giris.kayit")}{" "}
-                <button type="button" className="baglanti-dugme" onClick={() => void baglantiAc(HESAP_ADRESLERI.kayit)}>
-                  {t("giris.kayitOl")}
-                </button>
-              </span>
-              <button type="button" className="baglanti-dugme" onClick={() => void baglantiAc(HESAP_ADRESLERI.sifre)}>
-                {t("giris.sifreUnuttum")}
-              </button>
-            </div>
-          </form>
-        )}
-      </div>
-    </div>
+          )}
+          <label className="aile-alan">
+            {t("giris.eposta")}
+            <input
+              id="g-eposta"
+              type="email"
+              autoComplete="username"
+              value={eposta}
+              onChange={(e) => setEposta(e.target.value)}
+              maxLength={320}
+              required
+              data-ilk-odak
+              autoFocus
+            />
+          </label>
+          <label className="aile-alan">
+            {t("giris.sifre")}
+            <input
+              id="g-sifre"
+              type="password"
+              autoComplete="current-password"
+              value={sifre}
+              onChange={(e) => setSifre(e.target.value)}
+              maxLength={128}
+              required
+            />
+          </label>
+          <button className="aile-dugme birincil" type="submit" disabled={bekliyor || !eposta.trim() || !sifre}>
+            {bekliyor ? t("giris.giriliyor") : t("giris.giris")}
+          </button>
+          <div className="aile-iki-baglanti">
+            <DisBaglanti url={HESAP_ADRESLERI.kayit}>{t("giris.hesapOlustur")}</DisBaglanti>
+            <DisBaglanti url={HESAP_ADRESLERI.sifre}>{t("giris.sifreUnuttum")}</DisBaglanti>
+          </div>
+          {/* Accounts opened with Google / Facebook have no password: device sign-in on arvelx.com. */}
+          <div className="aile-ayrac">{t("giris.veya")}</div>
+          <button className="aile-dugme ikincil" type="button" onClick={() => void webBaslat()} disabled={bekliyor} aria-describedby="g-web-alt">
+            <Globe aria-hidden />
+            {t("giris.web")}
+          </button>
+          <span id="g-web-alt" className="aile-alt-satir" style={{ textAlign: "center", marginTop: -6 }}>
+            {t("giris.webAlt")}
+          </span>
+        </form>
+      )}
+    </AilePerdesi>
   );
 }

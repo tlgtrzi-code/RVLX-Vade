@@ -277,8 +277,8 @@ describe("profiller", () => {
     const ilkId = v.aktifProfilId;
 
     // Rename "arvelx"
-    v = profilAdlandir(v, ilkId, "Tolga Kişisel");
-    expect(aktifProfil(v).ad).toBe("Tolga Kişisel");
+    v = profilAdlandir(v, ilkId, "Ev Kişisel");
+    expect(aktifProfil(v).ad).toBe("Ev Kişisel");
 
     // Add a second profile: starts completely empty and does not mix with the first profile
     v = profilEkle(v, "Ofis");
